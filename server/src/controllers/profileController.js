@@ -195,3 +195,49 @@ export const searchProfiles = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
+
+export const updateAvatar = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { profilePicture } = req.body;
+
+    if (!profilePicture) {
+      const profile = await prisma.profile.update({
+        where: { userId },
+        data: { profilePicture: null }
+      });
+      return res.status(200).json({ success: true, profilePicture: null });
+    }
+
+    if (!profilePicture.startsWith('data:image/')) {
+      return res.status(400).json({ success: false, message: 'Invalid image format' });
+    }
+    
+    const allowedTypes = ['data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,'];
+    const isValidType = allowedTypes.some(type => profilePicture.startsWith(type));
+    if (!isValidType) {
+      return res.status(400).json({ success: false, message: 'Only JPG, PNG, and WEBP formats are allowed' });
+    }
+
+    if (profilePicture.length > 7000000) {
+      return res.status(400).json({ success: false, message: 'Image size must be less than 5MB' });
+    }
+
+    let profile = await prisma.profile.findUnique({ where: { userId } });
+    if (!profile) {
+      profile = await prisma.profile.create({
+        data: { userId, profilePicture }
+      });
+    } else {
+      profile = await prisma.profile.update({
+        where: { userId },
+        data: { profilePicture }
+      });
+    }
+
+    res.status(200).json({ success: true, profilePicture: profile.profilePicture });
+  } catch (error) {
+    console.error('Update Avatar Error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};

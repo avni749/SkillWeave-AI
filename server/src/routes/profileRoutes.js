@@ -3,6 +3,7 @@ import {
   createProfile,
   getMe,
   updateProfile,
+  updateAvatar,
   getProfileById,
   searchProfiles
 } from '../controllers/profileController.js';
@@ -13,6 +14,7 @@ const router = express.Router();
 router.post('/', protect, createProfile);
 router.get('/me', protect, getMe);
 router.put('/me', protect, updateProfile);
+router.put('/me/avatar', protect, updateAvatar);
 router.get('/search', searchProfiles);
 router.get('/:userId', getProfileById);
 

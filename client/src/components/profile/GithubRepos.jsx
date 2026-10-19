@@ -36,7 +36,7 @@ const GithubRepos = ({ username }) => {
   }
 
   if (error) {
-    return <div className="text-red-500 p-4 bg-red-50 rounded-lg">{error}</div>;
+    return <div className="text-red-400 p-4 bg-red-500/10 rounded-lg">{error}</div>;
   }
 
   if (repos.length === 0) {

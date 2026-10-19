@@ -1,16 +1,113 @@
 @import "tailwindcss";
 
+/* Tailwind v4 - using standard CSS variables for dynamic theming */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* LIGHT MODE PALETTE */
+  --color-base: #F7F7F3;
+  --color-sidebar: #FFFFFF;
+  --color-card: #FFFFFF;
+  --color-card-hover: #F1F3EF;
+  --color-border: #E3E7E3;
+
+  --color-text-main: #172A2A;
+  --color-text-muted: #60706F;
+  --color-text-light: #87918F;
+
+  --color-primary-400: #3E7C6D;
+  --color-primary-500: #174C45;
+  --color-primary-600: #123C37;
+  --color-primary-700: #0F3225;
+  
+  --color-accent-400: #3E7C6D;
+  --color-accent-500: #174C45;
+
+  /* State colors */
+  --color-success: #3E7C6D;
+  --color-success-bg: #E3F0EA;
+  
+  --color-warning: #C98A3D;
+  --color-warning-bg: #FAF0DF;
+  
+  --color-error: #D9534F;
+  --color-error-bg: #F8E8E5;
+  
+  --color-info: #5A7480;
+  --color-info-bg: #E9EEF0;
+}
+
+.dark {
+  /* DARK MODE PALETTE (Emerald Dark) */
+  --color-base: #061416;
+  --color-sidebar: #081B1E;
+  --color-card: #0B2225;
+  --color-card-hover: #102B2E;
+  --color-border: #18383A;
+
+  --color-text-main: #F2F7F6;
+  --color-text-muted: #9BAEAD;
+  --color-text-light: #718584;
+
+  --color-primary-400: #49D7B4;
+  --color-primary-500: #36C7A5;
+  --color-primary-600: #123F3A;
+  --color-primary-700: #0D2B28;
+  
+  --color-accent-400: #49D7B4;
+  --color-accent-500: #36C7A5;
+
+  --color-success: #36C7A5;
+  --color-success-bg: #123F3A;
+  
+  --color-warning: #F0A33B;
+  --color-warning-bg: #3A2A16;
+  
+  --color-error: #D9534F;
+  --color-error-bg: #3A1C20;
+  
+  --color-info: #9BAEAD;
+  --color-info-bg: #102B2E;
+}
+
 @theme {
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
 }
 
 @layer base {
   body {
-    background-color: var(--color-gray-50);
-    color: var(--color-gray-900);
+    background-color: var(--color-base);
+    color: var(--color-text-main);
+    font-family: 'DM Sans', system-ui, sans-serif;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+}
+
+@layer utilities {
+  .animate-fade-in-up {
+    animation: fadeInUp 200ms ease-out forwards;
+  }
+  .animate-pulse-slow {
+    animation: pulseSlow 3s ease-in-out infinite;
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseSlow {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
   }
 }

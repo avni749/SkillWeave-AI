@@ -34,13 +34,13 @@ const Developers = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-7xl mx-auto py-6">
       <div className="mb-8 text-center">
-        <h1 className="text-3xl font-extrabold text-gray-900">Developer Directory</h1>
-        <p className="mt-2 text-gray-600">Find and connect with other developers.</p>
+        <h1 className="text-3xl font-bold text-white">Developer Directory</h1>
+        <p className="mt-2 text-[var(--color-text-muted)]">Find and connect with other developers.</p>
       </div>
 
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-8">
+      <div className="bg-[var(--color-card)] p-4 rounded-xl shadow-sm border border-[var(--color-border)] mb-8">
         <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-4">
           <div className="flex-1">
             <input
@@ -48,7 +48,7 @@ const Developers = () => {
               placeholder="Search by name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+              className="w-full px-4 py-2 bg-[var(--color-base)] text-white border border-[var(--color-border)] rounded-lg focus:ring-1 focus:ring-[var(--color-primary-500)] focus:border-[var(--color-primary-500)] outline-none transition-all placeholder-[var(--color-text-muted)]"
             />
           </div>
           <div className="flex-1">
@@ -57,12 +57,12 @@ const Developers = () => {
               placeholder="Filter by role (e.g., Frontend)..."
               value={targetRole}
               onChange={(e) => setTargetRole(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+              className="w-full px-4 py-2 bg-[var(--color-base)] text-white border border-[var(--color-border)] rounded-lg focus:ring-1 focus:ring-[var(--color-primary-500)] focus:border-[var(--color-primary-500)] outline-none transition-all placeholder-[var(--color-text-muted)]"
             />
           </div>
           <button
             type="submit"
-            className="bg-primary-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-primary-700 flex items-center justify-center gap-2"
+            className="bg-[var(--color-primary-600)] text-white px-6 py-2 rounded-lg font-medium hover:bg-[var(--color-primary-500)] flex items-center justify-center gap-2 transition-colors"
           >
             <Search className="w-4 h-4" /> Search
           </button>
@@ -71,7 +71,7 @@ const Developers = () => {
 
       {loading ? (
         <div className="flex justify-center py-20">
-          <Loader2 className="w-10 h-10 animate-spin text-primary-500" />
+          <Loader2 className="w-10 h-10 animate-spin text-[var(--color-primary-500)]" />
         </div>
       ) : profiles.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -79,29 +79,33 @@ const Developers = () => {
             <Link 
               key={profile.id} 
               to={`/profile/${profile.userId}`}
-              className="bg-white rounded-xl shadow-sm border border-gray-200 hover:border-primary-300 hover:shadow-md transition-all p-6 block"
+              className="bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)] hover:border-[var(--color-primary-500)] hover:bg-[var(--color-card-hover)] hover:-translate-y-[2px] hover:shadow-md transition-all duration-200 p-6 block group"
             >
               <div className="flex items-center gap-4 mb-4">
-                <div className="h-12 w-12 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center text-lg font-bold">
-                  {profile.user.name.charAt(0)}
+                <div className="h-12 w-12 rounded-full flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform overflow-hidden bg-indigo-500/10 text-[var(--color-primary-500)] shrink-0">
+                  {profile.profilePicture ? (
+                    <img src={profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+                  ) : (
+                    profile.user.name.charAt(0)
+                  )}
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-gray-900">{profile.user.name}</h3>
-                  <p className="text-sm text-gray-500 font-medium">{profile.targetRole || 'Developer'}</p>
+                  <h3 className="text-lg font-bold text-white group-hover:text-[var(--color-primary-400)] transition-colors">{profile.user.name}</h3>
+                  <p className="text-sm text-[var(--color-text-muted)] font-medium">{profile.targetRole || 'Developer'}</p>
                 </div>
               </div>
 
-              <p className="text-gray-600 text-sm mb-4 line-clamp-2">
+              <p className="text-[var(--color-text-muted)] text-sm mb-4 line-clamp-2">
                 {profile.bio || 'No bio provided.'}
               </p>
 
               <div className="space-y-2">
                 {profile.location && (
-                  <div className="flex items-center gap-2 text-sm text-gray-500">
+                  <div className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
                     <MapPin className="w-4 h-4" /> {profile.location}
                   </div>
                 )}
-                <div className="flex items-center gap-2 text-sm text-gray-500">
+                <div className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
                   <Code2 className="w-4 h-4" /> 
                   {profile.user.userSkills?.length > 0 
                     ? profile.user.userSkills.slice(0, 3).map(us => us.skill.name).join(', ') + (profile.user.userSkills.length > 3 ? '...' : '')
@@ -112,8 +116,8 @@ const Developers = () => {
           ))}
         </div>
       ) : (
-        <div className="text-center py-20 bg-white rounded-xl border border-gray-200">
-          <p className="text-gray-500">No developers found matching your search.</p>
+        <div className="text-center py-20 bg-[var(--color-card)] rounded-xl border border-[var(--color-border)]">
+          <p className="text-[var(--color-text-muted)]">No developers found matching your search.</p>
         </div>
       )}
     </div>

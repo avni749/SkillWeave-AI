@@ -9,6 +9,9 @@ const EditProfile = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [isNew, setIsNew] = useState(false);
+  const [profilePicture, setProfilePicture] = useState(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [userName, setUserName] = useState('');
 
   const [formData, setFormData] = useState({
     bio: '',
@@ -19,40 +22,99 @@ const EditProfile = () => {
     githubUsername: '',
     linkedinUrl: '',
     portfolioUrl: '',
-    skillsString: '' // We'll parse this to array
+    skillsString: '', // We'll parse this to array
+    topicsString: '',
+    domainsString: ''
   });
 
   useEffect(() => {
-    const fetchProfile = async () => {
+    const fetchData = async () => {
       try {
-        const { data } = await api.get('/profiles/me');
-        const profile = data.profile;
-        const skillsString = profile.user.userSkills?.map(s => s.skill.name).join(', ') || '';
+        const [profileRes, prefRes] = await Promise.all([
+          api.get('/profiles/me').catch(e => {
+            if (e.response?.status === 404) return { data: { profile: null } };
+            throw e;
+          }),
+          api.get('/matching/preferences').catch(e => ({ data: { data: {} } }))
+        ]);
         
-        setFormData({
-          bio: profile.bio || '',
-          location: profile.location || '',
-          education: profile.education || '',
-          experience: profile.experience || '',
-          targetRole: profile.targetRole || '',
-          githubUsername: profile.githubUsername || '',
-          linkedinUrl: profile.linkedinUrl || '',
-          portfolioUrl: profile.portfolioUrl || '',
-          skillsString
-        });
-      } catch (err) {
-        if (err.response?.status === 404) {
+        const profile = profileRes.data.profile;
+        const prefs = prefRes.data.data || {};
+
+        if (!profile) {
           setIsNew(true);
         } else {
-          setError('Failed to load profile data');
+          const skillsString = profile.user?.userSkills?.map(s => s.skill.name).join(', ') || '';
+          setProfilePicture(profile.profilePicture || null);
+          setUserName(profile.user?.name || '');
+
+          setFormData({
+            bio: profile.bio || '',
+            location: profile.location || '',
+            education: profile.education || '',
+            experience: profile.experience || '',
+            targetRole: profile.targetRole || '',
+            githubUsername: profile.githubUsername || '',
+            linkedinUrl: profile.linkedinUrl || '',
+            portfolioUrl: profile.portfolioUrl || '',
+            skillsString,
+            topicsString: prefs.topics?.join(', ') || '',
+            domainsString: prefs.domains?.join(', ') || ''
+          });
         }
+      } catch (err) {
+        setError('Failed to load profile data');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchProfile();
+    fetchData();
   }, []);
+
+  const handleImageUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Only JPG, PNG, and WEBP formats are allowed');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must be less than 5MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64String = reader.result;
+      setUploadingImage(true);
+      setError(null);
+      try {
+        const { data } = await api.put('/profiles/me/avatar', { profilePicture: base64String });
+        setProfilePicture(data.profilePicture);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to upload image');
+      } finally {
+        setUploadingImage(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveImage = async () => {
+    setUploadingImage(true);
+    setError(null);
+    try {
+      await api.put('/profiles/me/avatar', { profilePicture: null });
+      setProfilePicture(null);
+    } catch (err) {
+      setError('Failed to remove image');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   const handleChange = (e) => {
     setFormData(prev => ({
@@ -77,13 +139,23 @@ const EditProfile = () => {
         ...formData,
         skills
       };
+      
+      const prefPayload = {
+        topics: formData.topicsString.split(',').map(s => s.trim()).filter(s => s),
+        domains: formData.domainsString.split(',').map(s => s.trim()).filter(s => s)
+      };
+
       delete payload.skillsString;
+      delete payload.topicsString;
+      delete payload.domainsString;
 
       if (isNew) {
         await api.post('/profiles', payload);
       } else {
         await api.put('/profiles/me', payload);
       }
+
+      await api.put('/matching/preferences', prefPayload);
 
       navigate('/profile');
     } catch (err) {
@@ -96,54 +168,92 @@ const EditProfile = () => {
   if (loading) {
     return (
       <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary-500" />
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--color-primary-500)]" />
       </div>
     );
   }
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-5 border-b border-gray-200 bg-gray-50">
-          <h2 className="text-xl font-bold text-gray-900">
+      <div className="bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)] overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--color-border)] bg-[var(--color-base)]">
+          <h2 className="text-xl font-bold text-white">
             {isNew ? 'Create Your Profile' : 'Edit Profile'}
           </h2>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-lg border border-red-200 text-sm">
+            <div className="bg-red-500/10 text-red-400 p-3 rounded-lg border border-red-500/20 text-sm">
               {error}
             </div>
           )}
 
+          <div className="flex flex-col sm:flex-row items-center gap-6 pb-6 border-b border-[var(--color-border)]">
+            <div className="h-24 w-24 rounded-full bg-indigo-500/10 text-[var(--color-primary-500)] flex items-center justify-center text-4xl font-bold border border-indigo-500/20 overflow-hidden flex-shrink-0">
+              {profilePicture ? (
+                <img src={profilePicture} alt="Profile" className="h-full w-full object-cover" />
+              ) : (
+                userName.charAt(0) || 'U'
+              )}
+            </div>
+            <div className="flex-1 flex flex-col gap-3">
+              <div>
+                <h3 className="text-[var(--color-text-main)] font-medium">Profile Picture</h3>
+                <p className="text-[var(--color-text-muted)] text-sm">JPG, PNG or WEBP. Max 5MB.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <label className="relative cursor-pointer bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-4 py-2 rounded-lg font-medium transition-colors text-sm flex items-center gap-2">
+                  {uploadingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Upload Photo</span>}
+                  <input
+                    type="file"
+                    className="sr-only"
+                    accept="image/jpeg, image/png, image/webp"
+                    onChange={handleImageUpload}
+                    disabled={uploadingImage}
+                  />
+                </label>
+                {profilePicture && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveImage}
+                    disabled={uploadingImage}
+                    className="px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-lg font-medium transition-colors text-sm"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Target Role</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Target Role</label>
               <input
                 type="text"
                 name="targetRole"
                 value={formData.targetRole}
                 onChange={handleChange}
                 placeholder="e.g. Full Stack Developer"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Bio</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Bio</label>
               <textarea
                 name="bio"
                 value={formData.bio}
                 onChange={handleChange}
                 rows="4"
                 placeholder="Tell the community about yourself..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               ></textarea>
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">
                 Skills (comma separated)
               </label>
               <input
@@ -152,95 +262,128 @@ const EditProfile = () => {
                 value={formData.skillsString}
                 onChange={handleChange}
                 placeholder="e.g. React, Node.js, Python"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Location</label>
               <input
                 type="text"
                 name="location"
                 value={formData.location}
                 onChange={handleChange}
                 placeholder="City, Country"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">GitHub Username</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">GitHub Username</label>
               <input
                 type="text"
                 name="githubUsername"
                 value={formData.githubUsername}
                 onChange={handleChange}
                 placeholder="johndoe"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Education</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Education</label>
               <input
                 type="text"
                 name="education"
                 value={formData.education}
                 onChange={handleChange}
                 placeholder="University or Degree"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Experience</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Experience</label>
               <input
                 type="text"
                 name="experience"
                 value={formData.experience}
                 onChange={handleChange}
                 placeholder="e.g. 3 years as Frontend Dev"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">LinkedIn URL</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">LinkedIn URL</label>
               <input
                 type="url"
                 name="linkedinUrl"
                 value={formData.linkedinUrl}
                 onChange={handleChange}
                 placeholder="https://linkedin.com/in/..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Portfolio URL</label>
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Portfolio URL</label>
               <input
                 type="url"
                 name="portfolioUrl"
                 value={formData.portfolioUrl}
                 onChange={handleChange}
                 placeholder="https://..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+              />
+            </div>
+            
+            {/* Collaboration Preferences Section */}
+            <div className="md:col-span-2 pt-4 mt-2 border-t border-[var(--color-border)]">
+              <h3 className="text-lg font-bold text-white mb-4">Collaboration Preferences</h3>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">
+                Topics (comma separated)
+              </label>
+              <input
+                type="text"
+                name="topicsString"
+                value={formData.topicsString}
+                onChange={handleChange}
+                placeholder="e.g. Backend Development, Web Development"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">
+                Domains (comma separated)
+              </label>
+              <input
+                type="text"
+                name="domainsString"
+                value={formData.domainsString}
+                onChange={handleChange}
+                placeholder="e.g. FinTech, Healthcare, E-commerce"
+                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+          <div className="flex justify-end gap-3 pt-4 border-t border-[var(--color-border)]">
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              className="px-4 py-2 border border-[var(--color-border)] rounded-lg text-[var(--color-text-main)] hover:bg-[var(--color-base)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center gap-2 disabled:opacity-50"
+              className="px-4 py-2 bg-[var(--color-primary-600)] text-white rounded-lg hover:bg-[var(--color-primary-500)] flex items-center gap-2 disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               Save Profile

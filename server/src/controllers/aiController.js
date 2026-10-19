@@ -75,6 +75,9 @@ export const analyzeProfile = async (req, res) => {
       aiResponseText = response.text;
     } catch (aiError) {
       console.error('AI Provider Error:', aiError);
+      if (aiError.status === 429) {
+        return res.status(429).json({ success: false, message: 'AI provider quota exceeded. Please try again later.' });
+      }
       return res.status(502).json({ success: false, message: 'Failed to communicate with AI provider. Please try again later.' });
     }
 

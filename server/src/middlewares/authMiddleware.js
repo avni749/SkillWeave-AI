@@ -12,7 +12,14 @@ export const protect = async (req, res, next) => {
 
       req.user = await prisma.user.findUnique({
         where: { id: decoded.id },
-        select: { id: true, name: true, email: true, createdAt: true, updatedAt: true }
+        select: { 
+          id: true, 
+          name: true, 
+          email: true, 
+          createdAt: true, 
+          updatedAt: true,
+          profile: { select: { profilePicture: true } }
+        }
       });
 
       if (!req.user) {

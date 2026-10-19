@@ -14,47 +14,45 @@ import AiAnalyzer from './pages/ai/AiAnalyzer';
 import AiHistory from './pages/ai/AiHistory';
 import AiDetail from './pages/ai/AiDetail';
 import Collaborators from './pages/matching/Collaborators';
+import CollaborationsList from './pages/collaborations/CollaborationsList';
+import Workspace from './pages/collaborations/Workspace';
+import Messages from './pages/chat/Messages';
 import NotFound from './pages/NotFound';
 import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
   return (
     <Router>
-      <div className="min-h-screen bg-gray-50 flex flex-col">
-        <Navbar />
-        <main className="flex-grow">
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
-            
-            <Route path="/developers" element={<ProtectedRoute><Developers /></ProtectedRoute>} />
-            <Route path="/feed" element={<ProtectedRoute><Feed /></ProtectedRoute>} />
-            
-            <Route path="/ai-analyzer" element={<ProtectedRoute><AiAnalyzer /></ProtectedRoute>} />
-            <Route path="/ai-analyzer/history" element={<ProtectedRoute><AiHistory /></ProtectedRoute>} />
-            <Route path="/ai-analyzer/:id" element={<ProtectedRoute><AiDetail /></ProtectedRoute>} />
+      <Routes>
+        {/* Public Routes with Navbar */}
+        <Route path="/" element={<><Navbar /><Landing /></>} />
+        <Route path="/login" element={<><Navbar /><Login /></>} />
+        <Route path="/register" element={<><Navbar /><Register /></>} />
+        <Route path="/forgot-password" element={<><Navbar /><ForgotPassword /></>} />
 
-            <Route path="/collaborators" element={<ProtectedRoute><Collaborators /></ProtectedRoute>} />
+        {/* Protected Routes (AppLayout is handled in ProtectedRoute) */}
+        <Route path="/developers" element={<ProtectedRoute><Developers /></ProtectedRoute>} />
+        <Route path="/feed" element={<ProtectedRoute><Feed /></ProtectedRoute>} />
+        
+        <Route path="/ai-analyzer" element={<ProtectedRoute><AiAnalyzer /></ProtectedRoute>} />
+        <Route path="/ai-analyzer/history" element={<ProtectedRoute><AiHistory /></ProtectedRoute>} />
+        <Route path="/ai-analyzer/:id" element={<ProtectedRoute><AiDetail /></ProtectedRoute>} />
 
-            <Route path="/profile" element={<ProtectedRoute><MyProfile /></ProtectedRoute>} />
-            <Route path="/profile/edit" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
-            <Route path="/profile/:id" element={<ProtectedRoute><PublicProfile /></ProtectedRoute>} />
+        <Route path="/collaborators" element={<ProtectedRoute><Collaborators /></ProtectedRoute>} />
+        
+        <Route path="/collaborations" element={<ProtectedRoute><CollaborationsList /></ProtectedRoute>} />
+        <Route path="/collaborations/:id" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
 
-            <Route 
-              path="/dashboard" 
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              } 
-            />
-            
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </main>
-      </div>
+        <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+
+        <Route path="/profile" element={<ProtectedRoute><MyProfile /></ProtectedRoute>} />
+        <Route path="/profile/edit" element={<ProtectedRoute><EditProfile /></ProtectedRoute>} />
+        <Route path="/profile/:id" element={<ProtectedRoute><PublicProfile /></ProtectedRoute>} />
+
+        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        
+        <Route path="*" element={<><Navbar /><NotFound /></>} />
+      </Routes>
     </Router>
   );
 }

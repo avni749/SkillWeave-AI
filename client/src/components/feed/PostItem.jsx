@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, MessageSquare, Trash, Edit, MoreVertical, X, Check, Loader2 } from 'lucide-react';
+import { Heart, MessageSquare, Trash, Edit, MoreHorizontal, Check, Loader2, GitCommit } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import CommentSection from './CommentSection';
@@ -18,11 +18,6 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
   const isOwner = user?.id === post.authorId;
 
   useEffect(() => {
-    // Determine if the current user has liked the post
-    // Ideally we need an initial check, but if the endpoint doesn't return `isLiked` for the list,
-    // we fetch it individually or manage it. We'll check the individual post if possible,
-    // or assume false until clicked for now, to save network calls unless the API provides it.
-    // Let's check single post status asynchronously just to set the initial like state properly
     const checkLikeStatus = async () => {
       try {
         const { data } = await api.get(`/posts/${post.id}`);
@@ -44,7 +39,6 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
         await api.post(`/posts/${post.id}/like`);
       }
     } catch (err) {
-      // Revert on failure
       setLiked(!liked);
       setLikesCount(prev => liked ? prev + 1 : prev - 1);
     }
@@ -66,112 +60,108 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
     try {
       const { data } = await api.put(`/posts/${post.id}`, { content: editContent });
       setIsEditing(false);
-      setMenuOpen(false);
-      if (onPostUpdated) onPostUpdated(data.post);
+      if (onPostUpdated) onPostUpdated(data);
     } catch (err) {
       console.error('Failed to update', err);
     } finally {
       setLoading(false);
+      setMenuOpen(false);
     }
   };
 
-  return (
-    <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-200 mb-4 transition-all hover:shadow-md">
-      <div className="flex justify-between items-start mb-4">
-        <Link to={`/profile/${post.authorId}`} className="flex items-center gap-3">
-          <div className="h-10 w-10 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center font-bold">
-            {post.author?.name?.charAt(0) || 'U'}
-          </div>
-          <div>
-            <h4 className="font-semibold text-gray-900 hover:underline">{post.author?.name}</h4>
-            <span className="text-xs text-gray-500">
-              {new Date(post.createdAt).toLocaleDateString()} at {new Date(post.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-            </span>
-          </div>
-        </Link>
-        
-        {isOwner && (
-          <div className="relative">
-            <button onClick={() => setMenuOpen(!menuOpen)} className="p-1 text-gray-400 hover:text-gray-600 rounded-full">
-              <MoreVertical className="w-5 h-5" />
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 mt-2 w-32 bg-white rounded-md shadow-lg border border-gray-100 z-10 py-1">
-                <button 
-                  onClick={() => { setIsEditing(true); setMenuOpen(false); }} 
-                  className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
-                >
-                  <Edit className="w-4 h-4" /> Edit
-                </button>
-                <button 
-                  onClick={handleDelete} 
-                  className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flex items-center gap-2"
-                >
-                  <Trash className="w-4 h-4" /> Delete
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+  const renderAvatar = (u, size = "w-12 h-12") => (
+    <div className={`${size} rounded-full flex items-center justify-center font-bold text-lg overflow-hidden bg-[var(--color-sidebar)] text-[var(--color-primary-400)] shrink-0 border border-[var(--color-border)] shadow-sm`}>
+      {u?.profile?.profilePicture ? (
+        <img src={u.profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+      ) : (
+        u?.name?.charAt(0) || 'U'
+      )}
+    </div>
+  );
 
-      <div className="mb-4 text-gray-800 whitespace-pre-wrap">
+  return (
+    <div className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] mb-6 overflow-hidden">
+      <div className="p-5 sm:p-6">
+        <div className="flex justify-between items-start mb-4">
+          <Link to={`/profile/${post.authorId}`} className="flex items-center gap-3 group">
+            {renderAvatar(post.author)}
+            <div>
+              <h3 className="font-bold text-white group-hover:text-[var(--color-primary-400)] transition-colors">{post.author?.name}</h3>
+              <p className="text-xs font-medium text-[var(--color-text-muted)] flex items-center gap-1.5 mt-0.5">
+                {post.author?.profile?.targetRole || 'Developer'}
+                <span>•</span>
+                {new Date(post.createdAt).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}
+              </p>
+            </div>
+          </Link>
+          
+          {isOwner && (
+            <div className="relative">
+              <button onClick={() => setMenuOpen(!menuOpen)} className="p-2 text-[var(--color-text-muted)] hover:text-white rounded-lg hover:bg-[var(--color-sidebar)] transition-colors">
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+              {menuOpen && (
+                <div className="absolute right-0 mt-1 w-36 bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-lg shadow-xl overflow-hidden z-10">
+                  <button onClick={() => setIsEditing(!isEditing)} className="w-full text-left px-4 py-2 text-sm text-[var(--color-text-main)] hover:bg-[var(--color-base)] hover:text-white flex items-center gap-2">
+                    <Edit className="w-4 h-4" /> Edit
+                  </button>
+                  <button onClick={handleDelete} className="w-full text-left px-4 py-2 text-sm text-[var(--color-error)] hover:bg-red-500/10 flex items-center gap-2">
+                    <Trash className="w-4 h-4" /> Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {isEditing ? (
-          <div className="space-y-3">
+          <div className="mt-4 mb-2 space-y-3">
             <textarea
-              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 outline-none"
-              rows="3"
+              className="w-full bg-[var(--color-base)] text-white border border-[var(--color-border)] rounded-lg p-3 text-sm focus:border-[var(--color-primary-500)] focus:outline-none min-h-[100px]"
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
-              disabled={loading}
             ></textarea>
             <div className="flex justify-end gap-2">
-              <button 
-                onClick={() => { setIsEditing(false); setEditContent(post.content); }}
-                className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-50 flex items-center gap-1"
-                disabled={loading}
-              >
-                <X className="w-4 h-4" /> Cancel
-              </button>
-              <button 
-                onClick={handleUpdate}
-                className="px-3 py-1 text-sm bg-primary-600 text-white rounded hover:bg-primary-700 flex items-center gap-1"
-                disabled={loading}
-              >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save
+              <button onClick={() => { setIsEditing(false); setEditContent(post.content); setMenuOpen(false); }} className="px-4 py-1.5 text-xs font-bold text-[var(--color-text-muted)] hover:text-white">Cancel</button>
+              <button onClick={handleUpdate} disabled={loading} className="px-4 py-1.5 text-xs font-bold bg-[var(--color-primary-600)] text-white rounded-md flex items-center gap-2">
+                {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Save
               </button>
             </div>
           </div>
         ) : (
-          <p>{post.content}</p>
+          <div className="text-sm text-[var(--color-text-main)] whitespace-pre-wrap leading-relaxed mt-2">
+            {post.content}
+          </div>
         )}
       </div>
 
-      {!isEditing && (
-        <>
-          <div className="flex items-center gap-6 pt-3 border-t border-gray-100">
-            <button 
-              onClick={handleLike}
-              className={`flex items-center gap-2 text-sm font-medium transition-colors ${liked ? 'text-red-500' : 'text-gray-500 hover:text-red-500'}`}
-            >
-              <Heart className={`w-5 h-5 ${liked ? 'fill-current' : ''}`} />
-              {likesCount} {likesCount === 1 ? 'Like' : 'Likes'}
-            </button>
-            <button 
-              onClick={() => setShowComments(!showComments)}
-              className="flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-primary-600 transition-colors"
-            >
-              <MessageSquare className="w-5 h-5" />
-              {post._count?.comments || 0} {post._count?.comments === 1 ? 'Comment' : 'Comments'}
-            </button>
-          </div>
+      <div className="bg-[var(--color-sidebar)]/30 px-5 py-3 border-t border-[var(--color-border)] flex items-center gap-6">
+        <button 
+          onClick={handleLike} 
+          className={`flex items-center gap-2 text-sm font-medium transition-colors ${liked ? 'text-pink-500' : 'text-[var(--color-text-muted)] hover:text-pink-500'}`}
+        >
+          <Heart className={`w-4 h-4 ${liked ? 'fill-pink-500' : ''}`} />
+          <span>{likesCount}</span>
+        </button>
+        
+        <button 
+          onClick={() => setShowComments(!showComments)} 
+          className={`flex items-center gap-2 text-sm font-medium transition-colors ${showComments ? 'text-[var(--color-primary-500)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-primary-500)]'}`}
+        >
+          <MessageSquare className={`w-4 h-4 ${showComments ? 'fill-[var(--color-primary-500)]' : ''}`} />
+          <span>{post._count?.comments || 0}</span>
+        </button>
+        
+        <button className="flex items-center gap-2 text-sm font-medium text-[var(--color-text-muted)] hover:text-white transition-colors ml-auto">
+          <GitCommit className="w-4 h-4" />
+          <span className="hidden sm:inline">Share</span>
+        </button>
+      </div>
 
-          {showComments && (
-            <div className="mt-4 pt-4 border-t border-gray-100">
-              <CommentSection postId={post.id} />
-            </div>
-          )}
-        </>
+      {showComments && (
+        <div className="border-t border-[var(--color-border)] bg-[var(--color-base)] p-5">
+          <CommentSection postId={post.id} />
+        </div>
       )}
     </div>
   );

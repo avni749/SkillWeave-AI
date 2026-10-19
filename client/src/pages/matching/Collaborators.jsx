@@ -1,7 +1,63 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Users, Search, Target, UserPlus, Check, X, Filter } from 'lucide-react';
+import { Loader2, Users, Search, Target, UserPlus, Check, X, Filter, Sparkles } from 'lucide-react';
 import api from '../../services/api';
+
+
+const MatchExplanation = ({ userId, initialAiAvailable }) => {
+  const [explanation, setExplanation] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!initialAiAvailable) {
+      setLoading(false);
+      return;
+    }
+    const fetchExplanation = async () => {
+      try {
+        const { data } = await api.get(`/matching/explanation/${userId}`);
+        setExplanation(data.explanation);
+      } catch (err) {
+        setExplanation("These developers share complementary technical skills or project interests that align for potential collaboration.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchExplanation();
+  }, [userId, initialAiAvailable]);
+
+  if (!initialAiAvailable && !explanation) return null;
+
+  return (
+    <div className="pt-2 border-t border-[var(--color-border)]/50 mt-2">
+      {loading ? (
+        <div className="flex items-center gap-2 text-[var(--color-text-muted)] text-xs italic">
+          <Loader2 className="w-3 h-3 animate-spin" /> Generating AI match insights...
+        </div>
+      ) : explanation ? (
+        <ul className="space-y-2 italic opacity-80">
+          {(() => {
+            const points = explanation.split('.').filter(e => e.trim().length > 5).slice(0, 3);
+            if (points.length > 0) {
+              return points.map((exp, i) => (
+                <li key={i} className="flex gap-3 items-start">
+                  <span className="text-[var(--color-success)] not-italic mt-0.5 shrink-0"><Check className="w-4 h-4" /></span>
+                  <span>{exp.trim()}.</span>
+                </li>
+              ));
+            }
+            return (
+              <li className="flex gap-3 items-start">
+                <span className="text-[var(--color-success)] not-italic mt-0.5 shrink-0"><Check className="w-4 h-4" /></span>
+                <span>{explanation}</span>
+              </li>
+            );
+          })()}
+        </ul>
+      ) : null}
+    </div>
+  );
+};
 
 const Collaborators = () => {
   const [activeTab, setActiveTab] = useState('recommendations');
@@ -10,10 +66,13 @@ const Collaborators = () => {
   const [outgoing, setOutgoing] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [aiAvailable, setAiAvailable] = useState(true);
   
   // Filters
   const [filterSkill, setFilterSkill] = useState('');
   const [filterInterest, setFilterInterest] = useState('');
+  const [filterTopic, setFilterTopic] = useState('');
+  const [filterDomain, setFilterDomain] = useState('');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [requestLoading, setRequestLoading] = useState({});
@@ -31,9 +90,12 @@ const Collaborators = () => {
       const params = new URLSearchParams({ page, limit: 10 });
       if (filterSkill) params.append('skill', filterSkill);
       if (filterInterest) params.append('interest', filterInterest);
+      if (filterTopic) params.append('topic', filterTopic);
+      if (filterDomain) params.append('domain', filterDomain);
       
       const { data } = await api.get(`/matching/recommendations?${params.toString()}`);
       setRecommendations(data.data);
+      if (data.aiAvailable === false) setAiAvailable(false);
       setTotalPages(data.totalPages);
     } catch (err) {
       setError('Failed to load recommendations.');
@@ -105,25 +167,28 @@ const Collaborators = () => {
 
   const handleFilterSubmit = (e) => {
     e.preventDefault();
-    setPage(1);
-    fetchRecommendations();
+    if (page === 1) {
+      fetchRecommendations();
+    } else {
+      setPage(1);
+    }
   };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <div className="mb-8">
-        <h1 className="text-3xl font-extrabold text-gray-900 flex items-center gap-3">
-          <Users className="w-8 h-8 text-primary-600" />
-          Find Collaborators
+        <h1 className="text-3xl font-extrabold text-white flex items-center gap-3">
+          <Users className="w-8 h-8 text-[var(--color-primary-500)]" />
+          Discover Developers
         </h1>
-        <p className="mt-2 text-gray-600">Discover and connect with developers who share your interests and complement your skills.</p>
+        <p className="mt-2 text-[var(--color-text-muted)] text-lg">Find developers whose skills complement yours.</p>
       </div>
 
-      <div className="flex gap-4 border-b border-gray-200 mb-8 overflow-x-auto">
+      <div className="flex gap-4 border-b border-[var(--color-border)] mb-8 overflow-x-auto">
         <button
           onClick={() => { setActiveTab('recommendations'); setPage(1); }}
           className={`px-4 py-3 font-medium whitespace-nowrap transition-colors border-b-2 ${
-            activeTab === 'recommendations' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+            activeTab === 'recommendations' ? 'border-[var(--color-primary-600)] text-[var(--color-primary-500)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
           }`}
         >
           Recommended Matches
@@ -131,7 +196,7 @@ const Collaborators = () => {
         <button
           onClick={() => { setActiveTab('incoming'); setPage(1); }}
           className={`px-4 py-3 font-medium whitespace-nowrap transition-colors border-b-2 flex items-center gap-2 ${
-            activeTab === 'incoming' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+            activeTab === 'incoming' ? 'border-[var(--color-primary-600)] text-[var(--color-primary-500)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
           }`}
         >
           Incoming Requests
@@ -139,7 +204,7 @@ const Collaborators = () => {
         <button
           onClick={() => { setActiveTab('outgoing'); setPage(1); }}
           className={`px-4 py-3 font-medium whitespace-nowrap transition-colors border-b-2 ${
-            activeTab === 'outgoing' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+            activeTab === 'outgoing' ? 'border-[var(--color-primary-600)] text-[var(--color-primary-500)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
           }`}
         >
           Sent Requests
@@ -147,98 +212,177 @@ const Collaborators = () => {
       </div>
 
       {error && (
-        <div className="bg-red-50 text-red-600 p-4 rounded-xl border border-red-200 mb-6">
+        <div className="bg-red-500/10 text-red-400 p-4 rounded-xl border border-red-500/20 mb-6">
           {error}
         </div>
       )}
 
       {activeTab === 'recommendations' && (
         <div className="space-y-6">
-          <form onSubmit={handleFilterSubmit} className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row gap-4 items-end">
-            <div className="flex-1 w-full">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Filter by Skill</label>
-              <input
-                type="text"
-                value={filterSkill}
-                onChange={(e) => setFilterSkill(e.target.value)}
-                placeholder="e.g. React"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-primary-500"
-              />
+          {!aiAvailable && (
+            <div className="bg-yellow-500/10 text-yellow-400 p-4 rounded-xl border border-yellow-500/20 mb-6 text-sm">
+              AI explanations are temporarily unavailable. Matching recommendations are still available.
             </div>
-            <div className="flex-1 w-full">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Filter by Project Interest</label>
-              <input
-                type="text"
-                value={filterInterest}
-                onChange={(e) => setFilterInterest(e.target.value)}
-                placeholder="e.g. Open Source"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-primary-500"
-              />
+          )}
+          <form onSubmit={handleFilterSubmit} className="bg-[var(--color-card)] p-4 rounded-xl shadow-sm border border-[var(--color-border)] flex flex-col gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="w-full">
+                <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Skill</label>
+                <input
+                  type="text"
+                  value={filterSkill}
+                  onChange={(e) => setFilterSkill(e.target.value)}
+                  placeholder="e.g. React"
+                  className="w-full px-4 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                />
+              </div>
+              <div className="w-full">
+                <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Interest</label>
+                <input
+                  type="text"
+                  value={filterInterest}
+                  onChange={(e) => setFilterInterest(e.target.value)}
+                  placeholder="e.g. Open Source"
+                  className="w-full px-4 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                />
+              </div>
+              <div className="w-full">
+                <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Topic</label>
+                <input
+                  type="text"
+                  value={filterTopic}
+                  onChange={(e) => setFilterTopic(e.target.value)}
+                  placeholder="e.g. Backend"
+                  className="w-full px-4 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                />
+              </div>
+              <div className="w-full">
+                <label className="block text-sm font-medium text-[var(--color-text-main)] mb-1">Domain</label>
+                <input
+                  type="text"
+                  value={filterDomain}
+                  onChange={(e) => setFilterDomain(e.target.value)}
+                  placeholder="e.g. FinTech"
+                  className="w-full px-4 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                />
+              </div>
             </div>
-            <button type="submit" className="bg-gray-100 text-gray-700 px-6 py-2 rounded-lg font-medium hover:bg-gray-200 transition-colors flex items-center gap-2 w-full sm:w-auto">
-              <Filter className="w-4 h-4" /> Filter
-            </button>
+            <div className="flex justify-end">
+              <button type="submit" className="bg-[var(--color-card-hover)] text-[var(--color-text-main)] px-6 py-2 rounded-lg font-medium hover:bg-[var(--color-border)] transition-colors flex items-center gap-2">
+                <Filter className="w-4 h-4" /> Filter
+              </button>
+            </div>
           </form>
 
           {loading ? (
-            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-primary-500" /></div>
+            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-[var(--color-primary-500)]" /></div>
           ) : recommendations.length > 0 ? (
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
               {recommendations.map(rec => (
-                <div key={rec.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col">
-                  <div className="flex items-start gap-4 mb-4">
-                    <div className="h-12 w-12 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0">
-                      {rec.name.charAt(0)}
+                <div key={rec.id} className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl flex flex-col sm:flex-row hover:border-[var(--color-primary-500)] transition-colors overflow-hidden group">
+                  
+                  {/* Left: Avatar & Info */}
+                  <div className="flex flex-col items-center sm:items-start text-center sm:text-left p-6 sm:w-2/5 border-b sm:border-b-0 sm:border-r border-[var(--color-border)] bg-[var(--color-sidebar)]/30">
+                    <div className="h-20 w-20 rounded-full flex items-center justify-center text-3xl font-bold overflow-hidden bg-[var(--color-sidebar)] text-[var(--color-primary-400)] border border-[var(--color-border)] shadow-sm mb-4 group-hover:scale-105 transition-transform shrink-0">
+                      {rec.profile?.profilePicture ? (
+                        <img src={rec.profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+                      ) : (
+                        rec.name.charAt(0)
+                      )}
                     </div>
-                    <div className="flex-1">
-                      <Link to={`/profile/${rec.id}`} className="text-lg font-bold text-gray-900 hover:underline">
-                        {rec.name}
+                    <Link to={`/profile/${rec.id}`} className="text-xl font-bold text-white hover:text-[var(--color-primary-400)] transition-colors block mb-1">
+                      {rec.name}
+                    </Link>
+                    <p className="text-sm text-[var(--color-text-muted)] mb-6 font-medium">{rec.profile?.targetRole || 'Developer'}</p>
+                    
+                    <div className="w-full mt-auto space-y-2">
+                      <button 
+                        onClick={() => handleSendRequest(rec.id)}
+                        disabled={requestLoading[rec.id]}
+                        className="w-full flex items-center justify-center gap-2 bg-[var(--color-primary-600)] text-white py-2.5 rounded-lg text-sm font-medium hover:bg-[var(--color-primary-500)] transition-colors disabled:opacity-50"
+                      >
+                        {requestLoading[rec.id] ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                        Collaborate
+                      </button>
+                      <Link to={`/profile/${rec.id}`} className="w-full flex items-center justify-center bg-transparent border border-[var(--color-border)] text-white py-2.5 rounded-lg text-sm font-medium hover:bg-[var(--color-sidebar)] transition-colors">
+                        View Profile
                       </Link>
-                      <p className="text-sm text-gray-500">{rec.profile?.targetRole || 'Developer'}</p>
-                    </div>
-                    <div className="bg-primary-50 text-primary-700 px-3 py-1 rounded-full text-xs font-bold border border-primary-100">
-                      Match Score: {rec.matchScore}
                     </div>
                   </div>
 
-                  <div className="mb-4 text-sm text-gray-700 bg-gray-50 p-3 rounded-lg border border-gray-100 italic">
-                    <strong className="block not-italic mb-1 text-gray-900">Why it's a match:</strong>
-                    {rec.explanation}
-                  </div>
-
-                  <div className="mb-6 flex-1">
-                    <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Technical Skills</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {rec.skills?.slice(0, 5).map((skill, idx) => (
-                        <span key={idx} className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs font-medium">
+                  {/* Right: Skills & Why You Match */}
+                  <div className="flex-1 p-6 flex flex-col">
+                    <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
+                      <h4 className="text-xs font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Top Skills</h4>
+                      <span className="bg-[var(--color-success-bg)] text-[var(--color-success)] px-3 py-1 rounded-full text-xs font-bold border border-[var(--color-success)]/30 flex items-center gap-1 shrink-0">
+                        <Check className="w-3 h-3" /> {rec.matchScore}% Match
+                      </span>
+                    </div>
+                    
+                    <div className="flex flex-wrap gap-2 mb-6">
+                      {rec.profile?.skills?.slice(0,6).map((skill, i) => (
+                        <span key={i} className="px-2 py-1 bg-[var(--color-sidebar)] text-[var(--color-text-muted)] text-xs font-medium rounded border border-[var(--color-border)]">
                           {skill}
                         </span>
                       ))}
-                      {rec.skills?.length > 5 && <span className="text-gray-500 text-xs py-1">+{rec.skills.length - 5} more</span>}
+                      {(rec.profile?.skills?.length > 6) && (
+                        <span className="px-2 py-1 bg-[var(--color-sidebar)] text-[var(--color-text-muted)] text-xs font-medium rounded border border-[var(--color-border)]">
+                          +{rec.profile.skills.length - 6}
+                        </span>
+                      )}
                     </div>
-                  </div>
 
-                  <div className="flex gap-3 mt-auto">
-                    <Link to={`/profile/${rec.id}`} className="flex-1 text-center bg-white border border-gray-300 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-50 transition-colors">
-                      View Profile
-                    </Link>
-                    <button 
-                      onClick={() => handleSendRequest(rec.id)}
-                      disabled={requestLoading[rec.id]}
-                      className="flex-1 flex items-center justify-center gap-2 bg-primary-600 text-white py-2 rounded-lg font-medium hover:bg-primary-700 transition-colors disabled:opacity-50"
-                    >
-                      {requestLoading[rec.id] ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
-                      Connect
-                    </button>
+                    <div className="mt-auto bg-[var(--color-sidebar)] border border-[var(--color-border)] p-4 rounded-lg relative">
+                      <h4 className="text-[10px] font-bold text-[var(--color-primary-500)] uppercase tracking-wider mb-3 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" /> Why You Match
+                      </h4>
+                      <div className="space-y-4 text-sm text-[var(--color-text-main)]">
+                        {rec.matchData && (
+                          <>
+                            {rec.matchData.sharedSkills?.length > 0 && (
+                              <div>
+                                <strong className="text-[var(--color-text-main)] block mb-1">Shared Skills</strong>
+                                <div className="flex flex-wrap gap-1">
+                                  {rec.matchData.sharedSkills.map((s, i) => (
+                                    <span key={i} className="px-2 py-0.5 bg-[var(--color-primary-500)]/10 text-[var(--color-primary-400)] text-xs rounded border border-[var(--color-primary-500)]/20">{s}</span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            {rec.matchData.sharedTopics?.length > 0 && (
+                              <div>
+                                <strong className="text-[var(--color-text-main)] block mb-1">Shared Topics</strong>
+                                <div className="flex flex-wrap gap-1">
+                                  {rec.matchData.sharedTopics.map((s, i) => (
+                                    <span key={i} className="px-2 py-0.5 bg-[var(--color-success)]/10 text-[var(--color-success)] text-xs rounded border border-[var(--color-success)]/20">{s}</span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            {rec.matchData.sharedDomains?.length > 0 && (
+                              <div>
+                                <strong className="text-[var(--color-text-main)] block mb-1">Shared Domains</strong>
+                                <div className="flex flex-wrap gap-1">
+                                  {rec.matchData.sharedDomains.map((s, i) => (
+                                    <span key={i} className="px-2 py-0.5 bg-[var(--color-warning)]/10 text-yellow-500 text-xs rounded border border-yellow-500/20">{s}</span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        <MatchExplanation userId={rec.id} initialAiAvailable={aiAvailable} />
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 bg-white rounded-xl shadow-sm border border-gray-200">
-              <Search className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-lg font-medium text-gray-900">No matches found</h3>
-              <p className="mt-2 text-gray-500">We couldn't find any developers matching your criteria right now.</p>
+            <div className="text-center py-20 bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)]">
+              <Search className="w-12 h-12 text-[var(--color-text-muted)] mx-auto mb-3" />
+              <h3 className="text-lg font-medium text-white">No matches found</h3>
+              <p className="mt-2 text-[var(--color-text-muted)]">We couldn't find any developers matching your criteria right now.</p>
             </div>
           )}
 
@@ -247,15 +391,15 @@ const Collaborators = () => {
               <button 
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 hover:bg-gray-50 text-sm font-medium"
+                className="px-4 py-2 border border-[var(--color-border)] rounded-lg disabled:opacity-50 hover:bg-[var(--color-base)] text-sm font-medium"
               >
                 Previous
               </button>
-              <span className="text-sm font-medium text-gray-600">Page {page} of {totalPages}</span>
+              <span className="text-sm font-medium text-[var(--color-text-muted)]">Page {page} of {totalPages}</span>
               <button 
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 hover:bg-gray-50 text-sm font-medium"
+                className="px-4 py-2 border border-[var(--color-border)] rounded-lg disabled:opacity-50 hover:bg-[var(--color-base)] text-sm font-medium"
               >
                 Next
               </button>
@@ -267,27 +411,31 @@ const Collaborators = () => {
       {activeTab === 'incoming' && (
         <div className="space-y-6">
           {loading ? (
-            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-primary-500" /></div>
+            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-[var(--color-primary-500)]" /></div>
           ) : incoming.length > 0 ? (
             <div className="grid md:grid-cols-2 gap-6">
               {incoming.map(req => (
-                <div key={req.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex items-center justify-between gap-4">
+                <div key={req.id} className="bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)] p-6 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0">
-                      {req.sender?.name?.charAt(0) || 'U'}
+                    <div className="h-12 w-12 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0 overflow-hidden bg-indigo-500/10 text-[var(--color-primary-500)]">
+                      {req.sender?.profile?.profilePicture ? (
+                        <img src={req.sender.profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+                      ) : (
+                        req.sender?.name?.charAt(0) || 'U'
+                      )}
                     </div>
                     <div>
-                      <Link to={`/profile/${req.sender.id}`} className="font-bold text-gray-900 hover:underline">
+                      <Link to={`/profile/${req.sender.id}`} className="font-bold text-white hover:underline">
                         {req.sender.name}
                       </Link>
-                      <p className="text-sm text-gray-500">{req.sender.profile?.targetRole || 'Developer'}</p>
+                      <p className="text-sm text-[var(--color-text-muted)]">{req.sender.profile?.targetRole || 'Developer'}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
                     <button 
                       onClick={() => handleAccept(req.id)}
                       disabled={requestLoading[req.id]}
-                      className="p-2 bg-green-50 text-green-600 hover:bg-green-100 rounded-lg disabled:opacity-50 transition-colors"
+                      className="p-2 bg-green-500/10 text-green-400 hover:bg-green-500/20 rounded-lg disabled:opacity-50 transition-colors"
                       title="Accept Request"
                     >
                       {requestLoading[req.id] ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
@@ -295,7 +443,7 @@ const Collaborators = () => {
                     <button 
                       onClick={() => handleReject(req.id)}
                       disabled={requestLoading[req.id]}
-                      className="p-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg disabled:opacity-50 transition-colors"
+                      className="p-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-lg disabled:opacity-50 transition-colors"
                       title="Reject Request"
                     >
                       {requestLoading[req.id] ? <Loader2 className="w-5 h-5 animate-spin" /> : <X className="w-5 h-5" />}
@@ -305,10 +453,10 @@ const Collaborators = () => {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 bg-white rounded-xl shadow-sm border border-gray-200">
-              <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-lg font-medium text-gray-900">No incoming requests</h3>
-              <p className="mt-2 text-gray-500">You don't have any pending collaboration requests.</p>
+            <div className="text-center py-20 bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)]">
+              <Users className="w-12 h-12 text-[var(--color-text-muted)] mx-auto mb-3" />
+              <h3 className="text-lg font-medium text-white">No incoming requests</h3>
+              <p className="mt-2 text-[var(--color-text-muted)]">You don't have any pending collaboration requests.</p>
             </div>
           )}
         </div>
@@ -317,29 +465,33 @@ const Collaborators = () => {
       {activeTab === 'outgoing' && (
         <div className="space-y-6">
           {loading ? (
-            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-primary-500" /></div>
+            <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-[var(--color-primary-500)]" /></div>
           ) : outgoing.length > 0 ? (
             <div className="grid md:grid-cols-2 gap-6">
               {outgoing.map(req => (
-                <div key={req.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex items-center justify-between gap-4">
+                <div key={req.id} className="bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)] p-6 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 bg-primary-100 text-primary-600 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0">
-                      {req.receiver?.name?.charAt(0) || 'U'}
+                    <div className="h-12 w-12 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0 overflow-hidden bg-indigo-500/10 text-[var(--color-primary-500)]">
+                      {req.receiver?.profile?.profilePicture ? (
+                        <img src={req.receiver.profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+                      ) : (
+                        req.receiver?.name?.charAt(0) || 'U'
+                      )}
                     </div>
                     <div>
-                      <Link to={`/profile/${req.receiver.id}`} className="font-bold text-gray-900 hover:underline">
+                      <Link to={`/profile/${req.receiver.id}`} className="font-bold text-white hover:underline">
                         {req.receiver.name}
                       </Link>
-                      <p className="text-sm text-gray-500">{req.receiver.profile?.targetRole || 'Developer'}</p>
+                      <p className="text-sm text-[var(--color-text-muted)]">{req.receiver.profile?.targetRole || 'Developer'}</p>
                     </div>
                   </div>
                   <div>
                     <span className={`px-3 py-1 text-xs font-bold rounded-full border ${
                       req.status === 'ACCEPTED' 
-                        ? 'bg-green-50 text-green-700 border-green-200' 
+                        ? 'bg-green-500/10 text-green-400 border-green-500/20' 
                         : req.status === 'REJECTED'
-                        ? 'bg-red-50 text-red-700 border-red-200'
-                        : 'bg-yellow-50 text-yellow-700 border-yellow-200'
+                        ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                        : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
                     }`}>
                       {req.status ? req.status.charAt(0) + req.status.slice(1).toLowerCase() : 'Pending'}
                     </span>
@@ -348,10 +500,10 @@ const Collaborators = () => {
               ))}
             </div>
           ) : (
-            <div className="text-center py-20 bg-white rounded-xl shadow-sm border border-gray-200">
-              <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-lg font-medium text-gray-900">No outgoing requests</h3>
-              <p className="mt-2 text-gray-500">You haven't sent any collaboration requests yet.</p>
+            <div className="text-center py-20 bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)]">
+              <Users className="w-12 h-12 text-[var(--color-text-muted)] mx-auto mb-3" />
+              <h3 className="text-lg font-medium text-white">No outgoing requests</h3>
+              <p className="mt-2 text-[var(--color-text-muted)]">You haven't sent any collaboration requests yet.</p>
             </div>
           )}
         </div>
