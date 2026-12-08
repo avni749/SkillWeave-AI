@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -8,11 +9,33 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const buildUniqueFallbackFilter = (spec, row, resolveId) => {
+  if (!spec.uniqueFields || spec.uniqueFields.length === 0) return null;
+  const doc = spec.transform(row, resolveId);
+  const filter = {};
+  for (const field of spec.uniqueFields) {
+    if (doc[field] === undefined) return null;
+    filter[field] = doc[field];
+  }
+  return filter;
+};
+
 /**
- * Verifies record counts, field values, password hash preservation, and foreign key integrity
- * between source PostgreSQL tables and destination MongoDB collections.
+ * Verifies record counts, field values, password hash preservation, timestamps, JSON fields,
+ * and foreign key integrity between source PostgreSQL tables and destination MongoDB collections.
  */
-export const verifyMigration = async ({ pgClient, sampleLimit = 25 }) => {
+export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = null }) => {
+  let idMap = {};
+  if (stateFile && fs.existsSync(stateFile)) {
+    const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    idMap = parsed.idMap || {};
+  }
+
+  const resolveId = (table, oldId) => {
+    if (!oldId) return oldId;
+    return idMap?.[table]?.[oldId] || oldId;
+  };
+
   const results = [];
 
   for (const spec of TABLE_SPECS) {
@@ -30,11 +53,23 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25 }) => {
     let mismatchedSamples = 0;
 
     for (const row of sampleRows.rows) {
-      let query = spec.model.findById(row.id);
+      const targetId = resolveId(spec.pgTable, row.id);
+      let query = spec.model.findById(targetId);
       if (spec.pgTable === 'User') {
         query = query.select('+password');
       }
-      const mongoDoc = await query.lean();
+      let mongoDoc = await query.lean();
+
+      if (!mongoDoc) {
+        const uniqueFilter = buildUniqueFallbackFilter(spec, row, resolveId);
+        if (uniqueFilter) {
+          let fallbackQuery = spec.model.findOne(uniqueFilter);
+          if (spec.pgTable === 'User') {
+            fallbackQuery = fallbackQuery.select('+password');
+          }
+          mongoDoc = await fallbackQuery.lean();
+        }
+      }
 
       if (!mongoDoc) {
         missingSamples++;
@@ -52,6 +87,11 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25 }) => {
           JSON.stringify(mongoDoc.inputSnapshot) !== JSON.stringify(row.inputSnapshot) ||
           JSON.stringify(mongoDoc.analysisResult) !== JSON.stringify(row.analysisResult)
         ) {
+          mismatch = true;
+        }
+      }
+      if (row.createdAt && mongoDoc.createdAt) {
+        if (new Date(row.createdAt).getTime() !== new Date(mongoDoc.createdAt).getTime()) {
           mismatch = true;
         }
       }
@@ -101,7 +141,16 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25 }) => {
   return results;
 };
 
+const parseCliArgs = (argv) => {
+  const args = {};
+  for (const arg of argv) {
+    if (arg.startsWith('--state-file=')) args.stateFile = arg.split('=')[1];
+  }
+  return args;
+};
+
 const main = async () => {
+  const cli = parseCliArgs(process.argv.slice(2));
   const pgUrl = process.env.POSTGRES_URL || process.env.SOURCE_DATABASE_URL || process.env.DIRECT_URL;
   if (!pgUrl || !pgUrl.startsWith('postgres')) {
     console.error(
@@ -125,7 +174,11 @@ const main = async () => {
     await pgClient.connect();
     await connectDB();
 
-    const report = await verifyMigration({ pgClient });
+    const defaultStateFile = path.resolve(__dirname, '../../.migration-checkpoint.json');
+    const report = await verifyMigration({
+      pgClient,
+      stateFile: cli.stateFile || (fs.existsSync(defaultStateFile) ? defaultStateFile : null),
+    });
     console.table(report);
 
     const hasFailures = report.some((r) => r.status !== 'PASS');
