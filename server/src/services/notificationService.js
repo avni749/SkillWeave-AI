@@ -1,17 +1,18 @@
-import prisma from '../config/prisma.js';
+import Notification from '../models/Notification.js';
 import { getIo } from '../socket.js';
+import { formatDoc } from '../utils/dbHelpers.js';
 
 export const createNotification = async ({ userId, type, title, message, link }) => {
   try {
-    const notification = await prisma.notification.create({
-      data: {
-        userId,
-        type,
-        title,
-        content: message, // Prisma schema uses `content`
-        link
-      }
+    const doc = await Notification.create({
+      userId,
+      type,
+      title,
+      content: message,
+      link: link ?? null,
     });
+
+    const notification = formatDoc(doc);
 
     const io = getIo();
     if (io) {

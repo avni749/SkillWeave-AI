@@ -1,4 +1,6 @@
-import prisma from '../config/prisma.js';
+import User from '../models/User.js';
+import Follow from '../models/Follow.js';
+import { loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 export const followUser = async (req, res) => {
   try {
@@ -9,25 +11,23 @@ export const followUser = async (req, res) => {
       return res.status(400).json({ success: false, message: 'You cannot follow yourself' });
     }
 
-    const userToFollow = await prisma.user.findUnique({ where: { id: followingId } });
+    const userToFollow = await User.findById(followingId).select('_id').lean();
     if (!userToFollow) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const existingFollow = await prisma.follow.findUnique({
-      where: { followerId_followingId: { followerId, followingId } }
-    });
-
+    const existingFollow = await Follow.findOne({ followerId, followingId }).select('_id').lean();
     if (existingFollow) {
       return res.status(400).json({ success: false, message: 'You are already following this user' });
     }
 
-    await prisma.follow.create({
-      data: { followerId, followingId }
-    });
+    await Follow.create({ followerId, followingId });
 
     res.status(200).json({ success: true, message: 'User followed successfully' });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'You are already following this user' });
+    }
     console.error('Follow Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -38,17 +38,10 @@ export const unfollowUser = async (req, res) => {
     const { id: followingId } = req.params;
     const followerId = req.user.id;
 
-    const existingFollow = await prisma.follow.findUnique({
-      where: { followerId_followingId: { followerId, followingId } }
-    });
-
-    if (!existingFollow) {
+    const deleted = await Follow.findOneAndDelete({ followerId, followingId }).lean();
+    if (!deleted) {
       return res.status(400).json({ success: false, message: 'You are not following this user' });
     }
-
-    await prisma.follow.delete({
-      where: { followerId_followingId: { followerId, followingId } }
-    });
 
     res.status(200).json({ success: true, message: 'User unfollowed successfully' });
   } catch (error) {
@@ -60,15 +53,16 @@ export const unfollowUser = async (req, res) => {
 export const getFollowers = async (req, res) => {
   try {
     const { id: userId } = req.params;
-    const followers = await prisma.follow.findMany({
-      where: { followingId: userId },
-      include: {
-        follower: { select: { id: true, name: true, profile: { select: { profilePicture: true, bio: true } } } }
-      }
+    const followDocs = await Follow.find({ followingId: userId }).select('followerId').lean();
+    const followerIds = followDocs.map((f) => f.followerId);
+    const usersMap = await loadUsersWithProfilesMap(followerIds, {
+      userFields: 'name',
+      profileFields: 'userId profilePicture bio',
     });
 
-    res.status(200).json({ success: true, followers: followers.map(f => f.follower) });
-  } catch (error) {
+    const followers = followerIds.map((id) => usersMap.get(id)).filter(Boolean);
+    res.status(200).json({ success: true, followers });
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -76,15 +70,16 @@ export const getFollowers = async (req, res) => {
 export const getFollowing = async (req, res) => {
   try {
     const { id: userId } = req.params;
-    const following = await prisma.follow.findMany({
-      where: { followerId: userId },
-      include: {
-        following: { select: { id: true, name: true, profile: { select: { profilePicture: true, bio: true } } } }
-      }
+    const followDocs = await Follow.find({ followerId: userId }).select('followingId').lean();
+    const followingIds = followDocs.map((f) => f.followingId);
+    const usersMap = await loadUsersWithProfilesMap(followingIds, {
+      userFields: 'name',
+      profileFields: 'userId profilePicture bio',
     });
 
-    res.status(200).json({ success: true, following: following.map(f => f.following) });
-  } catch (error) {
+    const following = followingIds.map((id) => usersMap.get(id)).filter(Boolean);
+    res.status(200).json({ success: true, following });
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };

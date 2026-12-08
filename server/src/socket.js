@@ -1,15 +1,27 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
-import prisma from './config/prisma.js';
+import Conversation from './models/Conversation.js';
+import Message from './models/Message.js';
+import CollaborationRequest from './models/CollaborationRequest.js';
+import CollaborationRoomMember from './models/CollaborationRoomMember.js';
+import TeamMessage from './models/TeamMessage.js';
+import { createNotification } from './services/notificationService.js';
+import { formatDoc, loadUsersWithProfilesMap } from './utils/dbHelpers.js';
 
 let io;
 // Use a Map of userId -> Set of socketIds to handle multiple tabs
 const onlineUsers = new Map();
 
 export const initSocket = (httpServer) => {
+  const allowedOrigins = [
+    'http://localhost:5173',
+    'http://localhost:5174',
+    process.env.CLIENT_URL,
+  ].filter(Boolean);
+
   io = new Server(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || 'http://localhost:5173',
+      origin: allowedOrigins,
       credentials: true,
     },
   });
@@ -21,37 +33,37 @@ export const initSocket = (httpServer) => {
       if (!token) {
         return next(new Error('Authentication error'));
       }
-      
+
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       socket.user = { id: decoded.id };
       next();
-    } catch (err) {
+    } catch {
       next(new Error('Authentication error'));
     }
   });
 
   io.on('connection', (socket) => {
     const userId = socket.user.id;
-    
+
     if (!onlineUsers.has(userId)) {
       onlineUsers.set(userId, new Set());
     }
     onlineUsers.get(userId).add(socket.id);
-    
+
     // Join personal room for direct and secure server-to-client notifications
     socket.join(`user_${userId}`);
-    
+
     // Broadcast online status to everyone
     io.emit('user_online', userId);
 
     socket.on('join_conversation', async (conversationId) => {
       try {
-        const conv = await prisma.conversation.findFirst({
-          where: {
-            id: conversationId,
-            OR: [{ user1Id: userId }, { user2Id: userId }]
-          }
-        });
+        const conv = await Conversation.findOne({
+          _id: conversationId,
+          $or: [{ user1Id: userId }, { user2Id: userId }],
+        })
+          .select('_id')
+          .lean();
         if (conv) {
           socket.join(conversationId);
         }
@@ -66,9 +78,9 @@ export const initSocket = (httpServer) => {
 
     socket.on('join_workspace', async (workspaceId) => {
       try {
-        const workspace = await prisma.collaborationRequest.findUnique({
-          where: { id: workspaceId }
-        });
+        const workspace = await CollaborationRequest.findById(workspaceId)
+          .select('senderId receiverId')
+          .lean();
         if (workspace && (workspace.senderId === userId || workspace.receiverId === userId)) {
           socket.join(`workspace_${workspaceId}`);
         }
@@ -82,42 +94,43 @@ export const initSocket = (httpServer) => {
     });
 
     socket.on('send_message', async (data) => {
-      const { conversationId, content } = data;
-      
+      const conversationId = data?.conversationId;
+      const content = typeof data?.content === 'string' ? data.content.trim() : '';
+      if (!conversationId || !content) return;
+
       try {
-        const conv = await prisma.conversation.findFirst({
-          where: {
-            id: conversationId,
-            OR: [{ user1Id: userId }, { user2Id: userId }]
-          }
-        });
-        
+        const conv = await Conversation.findOne({
+          _id: conversationId,
+          $or: [{ user1Id: userId }, { user2Id: userId }],
+        }).lean();
+
         if (!conv) return;
 
-        const message = await prisma.message.create({
-          data: {
+        const [messageDoc, senderMap] = await Promise.all([
+          Message.create({
             conversationId,
             senderId: userId,
             content,
-          },
-          include: { 
-            sender: { 
-              select: { 
-                id: true, 
-                name: true, 
-                profile: { select: { profilePicture: true } } 
-              } 
-            } 
-          }
+          }),
+          loadUsersWithProfilesMap([userId], {
+            userFields: 'name',
+            profileFields: 'userId profilePicture',
+          }),
+        ]);
+
+        await Conversation.findByIdAndUpdate(conversationId, {
+          $set: { updatedAt: new Date() },
         });
 
+        const message = formatDoc(messageDoc);
+        message.sender = senderMap.get(userId) || null;
+
         io.to(conversationId).emit('receive_message', message);
-        
-        // Also emit to the specific users globally so they see notifications if not in the room
+
         const otherUserId = conv.user1Id === userId ? conv.user2Id : conv.user1Id;
         const otherUserSockets = onlineUsers.get(otherUserId);
         if (otherUserSockets) {
-          otherUserSockets.forEach(sockId => {
+          otherUserSockets.forEach((sockId) => {
             io.to(sockId).emit('new_message_notification', message);
           });
         }
@@ -126,24 +139,27 @@ export const initSocket = (httpServer) => {
       }
     });
 
-    socket.on('mark_read', async (conversationId) => {
+    socket.on('mark_read', async (payload) => {
+      const conversationId = typeof payload === 'string' ? payload : payload?.conversationId;
+      if (!conversationId) return;
+
       try {
-        const conv = await prisma.conversation.findFirst({
-          where: {
-            id: conversationId,
-            OR: [{ user1Id: userId }, { user2Id: userId }]
-          }
-        });
+        const conv = await Conversation.findOne({
+          _id: conversationId,
+          $or: [{ user1Id: userId }, { user2Id: userId }],
+        })
+          .select('_id')
+          .lean();
         if (!conv) return;
 
-        await prisma.message.updateMany({
-          where: {
+        await Message.updateMany(
+          {
             conversationId,
-            senderId: { not: userId },
-            isRead: false
+            senderId: { $ne: userId },
+            isRead: false,
           },
-          data: { isRead: true }
-        });
+          { $set: { isRead: true } }
+        );
         io.to(conversationId).emit('messages_read', { conversationId, readBy: userId });
       } catch (err) {
         console.error('Socket mark_read error:', err);
@@ -165,9 +181,9 @@ export const initSocket = (httpServer) => {
     // Team Collaboration Room logic
     socket.on('join_team_room', async (roomId) => {
       try {
-        const membership = await prisma.collaborationRoomMember.findUnique({
-          where: { roomId_userId: { roomId, userId } }
-        });
+        const membership = await CollaborationRoomMember.findOne({ roomId, userId })
+          .select('_id')
+          .lean();
         if (membership) {
           socket.join(`team_${roomId}`);
         }
@@ -181,36 +197,42 @@ export const initSocket = (httpServer) => {
     });
 
     socket.on('send_team_message', async (data) => {
-      const { roomId, content } = data;
+      const { roomId, content } = data || {};
+      if (!roomId || typeof content !== 'string' || !content.trim()) return;
+
       try {
-        const membership = await prisma.collaborationRoomMember.findUnique({
-          where: { roomId_userId: { roomId, userId } }
-        });
+        const membership = await CollaborationRoomMember.findOne({ roomId, userId })
+          .select('_id')
+          .lean();
         if (!membership) return;
 
-        const message = await prisma.teamMessage.create({
-          data: { roomId, senderId: userId, content },
-          include: {
-            sender: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } }
-          }
-        });
+        const [messageDoc, senderMap, roomMembers] = await Promise.all([
+          TeamMessage.create({ roomId, senderId: userId, content }),
+          loadUsersWithProfilesMap([userId], {
+            userFields: 'name',
+            profileFields: 'userId profilePicture',
+          }),
+          CollaborationRoomMember.find({ roomId }).select('userId').lean(),
+        ]);
+
+        const message = formatDoc(messageDoc);
+        message.sender = senderMap.get(userId) || null;
 
         io.to(`team_${roomId}`).emit('receive_team_message', message);
-        
-        // Notify other room members
-        const roomMembers = await prisma.collaborationRoomMember.findMany({ where: { roomId } });
-        const { createNotification } = await import('./services/notificationService.js');
-        for (const m of roomMembers) {
-          if (m.userId !== userId) {
-            await createNotification({
-              userId: m.userId,
-              type: 'TEAM_MESSAGE',
-              title: 'New Team Message',
-              message: `New message in your team room.`,
-              link: `/collaborations/${roomId}`
-            });
-          }
-        }
+
+        await Promise.all(
+          roomMembers
+            .filter((m) => m.userId !== userId)
+            .map((m) =>
+              createNotification({
+                userId: m.userId,
+                type: 'TEAM_MESSAGE',
+                title: 'New Team Message',
+                message: 'New message in your team room.',
+                link: `/collaborations/${roomId}`,
+              })
+            )
+        );
       } catch (err) {
         console.error('Socket send_team_message error:', err);
       }
@@ -229,11 +251,11 @@ export const initSocket = (httpServer) => {
     });
 
     socket.on('workspace_task_updated', async (data) => {
-      // data: { workspaceId, ... }
       try {
-        const workspace = await prisma.collaborationRequest.findUnique({
-          where: { id: data.workspaceId }
-        });
+        if (!data?.workspaceId) return;
+        const workspace = await CollaborationRequest.findById(data.workspaceId)
+          .select('senderId receiverId')
+          .lean();
         if (workspace && (workspace.senderId === userId || workspace.receiverId === userId)) {
           socket.to(`workspace_${data.workspaceId}`).emit('workspace_task_updated', data);
         }
@@ -243,8 +265,9 @@ export const initSocket = (httpServer) => {
     });
 
     socket.on('check_online', (userIds) => {
+      if (!Array.isArray(userIds)) return;
       const statuses = {};
-      userIds.forEach(id => {
+      userIds.forEach((id) => {
         statuses[id] = onlineUsers.has(id) && onlineUsers.get(id).size > 0;
       });
       socket.emit('online_statuses', statuses);

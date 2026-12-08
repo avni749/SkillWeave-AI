@@ -14,14 +14,14 @@ The SkillWeave AI Backend is a robust, modular Node.js REST API providing core s
 ## Tech Stack
 - **Runtime:** Node.js (ES Modules)
 - **Framework:** Express.js
-- **Database:** PostgreSQL (via NeonDB)
-- **ORM:** Prisma
+- **Database:** MongoDB (Local or MongoDB Atlas)
+- **ODM:** Mongoose
 - **AI Integration:** Google Gemini (`@google/genai`)
 - **Testing:** Jest & Supertest
 
 ## Prerequisites
 - Node.js (v18+)
-- PostgreSQL Database
+- MongoDB (Running locally or MongoDB Atlas connection URI)
 
 ## Setup Instructions
 
@@ -35,7 +35,7 @@ The SkillWeave AI Backend is a robust, modular Node.js REST API providing core s
    Create a `.env` file in the `/server` directory and add the following keys:
    ```env
    PORT=5000
-   DATABASE_URL="postgresql://user:password@host/db"
+   MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/skillweave?retryWrites=true&w=majority"
    NODE_ENV=development
 
    JWT_SECRET="YOUR_RANDOM_ACCESS_SECRET"
@@ -44,16 +44,10 @@ The SkillWeave AI Backend is a robust, modular Node.js REST API providing core s
    JWT_REFRESH_EXPIRES_IN="7d"
 
    GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+   CLIENT_URL="http://localhost:5173"
    ```
 
-3. **Database Setup**
-   Run Prisma migrations to initialize the database schema:
-   ```bash
-   npx prisma db push
-   # Or npx prisma migrate dev
-   ```
-
-4. **Start the Server**
+3. **Start the Server**
    ```bash
    # Development mode with nodemon
    npm run dev
@@ -62,7 +56,7 @@ The SkillWeave AI Backend is a robust, modular Node.js REST API providing core s
    npm start
    ```
 
-5. **API Documentation**
+4. **API Documentation**
    When the server is running, visit:
    `http://localhost:5000/api-docs` to interact with the API endpoints via Swagger UI.
 
@@ -77,4 +71,4 @@ npm test
 - All sensitive routes are protected by the `protect` JWT middleware.
 - Global rate limiting is applied via `express-rate-limit` (100 requests / 15 minutes).
 - Passwords are encrypted with bcrypt and never exposed in API payloads.
-- Prisma ORM prevents SQL injection by default.
+- Mongoose schemas and input validation prevent query injection.

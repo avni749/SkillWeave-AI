@@ -1,15 +1,21 @@
 import { jest } from '@jest/globals';
 import request from 'supertest';
 
-const mockPrisma = {
-  user: {
-    findUnique: jest.fn(),
-    create: jest.fn(),
-  },
+const makeQuery = (result) => {
+  const q = {
+    select: jest.fn(() => q),
+    lean: jest.fn(async () => result),
+  };
+  return q;
 };
 
-jest.unstable_mockModule('../src/config/prisma.js', () => ({
-  default: mockPrisma,
+const mockUserModel = {
+  findOne: jest.fn(),
+  create: jest.fn(),
+};
+
+jest.unstable_mockModule('../src/models/User.js', () => ({
+  default: mockUserModel,
 }));
 
 const { default: app } = await import('../src/app.js');
@@ -96,9 +102,9 @@ describe('Production CORS Configuration', () => {
 
   it('allows credentialed POST /api/auth/register requests from the production Vercel origin', async () => {
     const prodOrigin = 'https://skillweave-ai-five.vercel.app';
-    mockPrisma.user.findUnique.mockResolvedValueOnce(null);
-    mockPrisma.user.create.mockResolvedValueOnce({
-      id: 'user-1',
+    mockUserModel.findOne.mockReturnValueOnce(makeQuery(null));
+    mockUserModel.create.mockResolvedValueOnce({
+      _id: 'user-1',
       name: 'Ada Lovelace',
       email: 'ada@example.com',
     });
@@ -120,6 +126,6 @@ describe('Production CORS Configuration', () => {
     });
     expect(res.headers['access-control-allow-origin']).toBe(prodOrigin);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
-    expect(mockPrisma.user.create).toHaveBeenCalledTimes(1);
+    expect(mockUserModel.create).toHaveBeenCalledTimes(1);
   });
 });

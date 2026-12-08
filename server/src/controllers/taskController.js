@@ -1,15 +1,33 @@
-import prisma from '../config/prisma.js';
+import CollaborationRequest from '../models/CollaborationRequest.js';
+import Task from '../models/Task.js';
 import { createNotification } from '../services/notificationService.js';
+import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
-// Get tasks for a workspace
+const hydrateWorkspaceTasks = async (taskDocs) => {
+  const userIds = [];
+  for (const t of taskDocs) {
+    if (t.assigneeId) userIds.push(t.assigneeId);
+    if (t.creatorId) userIds.push(t.creatorId);
+  }
+  const usersMap = await loadUsersWithProfilesMap(userIds, {
+    userFields: 'name',
+    profileFields: 'userId profilePicture',
+  });
+
+  return taskDocs.map((doc) => {
+    const task = formatDoc(doc);
+    task.assignee = task.assigneeId ? usersMap.get(task.assigneeId) || null : null;
+    const creator = usersMap.get(task.creatorId);
+    task.creator = creator ? { id: creator.id, name: creator.name } : null;
+    return task;
+  });
+};
+
 export const getWorkspaceTasks = async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    
-    // Validate workspace and membership
-    const workspace = await prisma.collaborationRequest.findUnique({
-      where: { id: workspaceId }
-    });
+
+    const workspace = await CollaborationRequest.findById(workspaceId).lean();
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
     if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
@@ -17,14 +35,8 @@ export const getWorkspaceTasks = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const tasks = await prisma.task.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
-    });
+    const taskDocs = await Task.find({ workspaceId }).sort({ createdAt: -1 }).lean();
+    const tasks = await hydrateWorkspaceTasks(taskDocs);
 
     res.status(200).json({ success: true, data: tasks });
   } catch (error) {
@@ -33,7 +45,6 @@ export const getWorkspaceTasks = async (req, res) => {
   }
 };
 
-// Create a task
 export const createTask = async (req, res) => {
   try {
     const { workspaceId } = req.params;
@@ -43,10 +54,7 @@ export const createTask = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Title is required' });
     }
 
-    // Validate workspace and membership
-    const workspace = await prisma.collaborationRequest.findUnique({
-      where: { id: workspaceId }
-    });
+    const workspace = await CollaborationRequest.findById(workspaceId).lean();
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
     if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
@@ -54,27 +62,22 @@ export const createTask = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    // Validate assignee if provided
     if (assigneeId) {
       if (assigneeId !== workspace.senderId && assigneeId !== workspace.receiverId) {
         return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
       }
     }
 
-    const task = await prisma.task.create({
-      data: {
-        workspaceId,
-        title: title.trim(),
-        description: description?.trim(),
-        status: status || 'TODO',
-        assigneeId,
-        creatorId: req.user.id
-      },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
+    const taskDoc = await Task.create({
+      workspaceId,
+      title: title.trim(),
+      description: description?.trim() ?? null,
+      status: status || 'TODO',
+      assigneeId: assigneeId || null,
+      creatorId: req.user.id,
     });
+
+    const [task] = await hydrateWorkspaceTasks([taskDoc]);
 
     if (assigneeId && assigneeId !== req.user.id) {
       await createNotification({
@@ -82,7 +85,7 @@ export const createTask = async (req, res) => {
         type: 'TASK_ASSIGNED',
         title: 'New Task Assigned',
         message: `You were assigned a new task: "${task.title}"`,
-        link: `/collaborations/${workspaceId}?tab=tasks`
+        link: `/collaborations/${workspaceId}?tab=tasks`,
       });
     }
 
@@ -93,21 +96,19 @@ export const createTask = async (req, res) => {
   }
 };
 
-// Update a task
 export const updateTask = async (req, res) => {
   try {
     const { taskId } = req.params;
     const { title, description, status, assigneeId } = req.body;
 
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      include: { workspace: true }
-    });
-
+    const task = await Task.findById(taskId).lean();
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
-    const workspace = task.workspace;
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
+    const workspace = task.workspaceId
+      ? await CollaborationRequest.findById(task.workspaceId).lean()
+      : null;
+
+    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
@@ -115,19 +116,19 @@ export const updateTask = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
     }
 
-    const updatedTask = await prisma.task.update({
-      where: { id: taskId },
-      data: {
-        title: title !== undefined ? title.trim() : undefined,
-        description: description !== undefined ? description?.trim() : undefined,
-        status,
-        assigneeId
-      },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
-    });
+    const updateFields = {};
+    if (title !== undefined) updateFields.title = title.trim();
+    if (description !== undefined) updateFields.description = description?.trim() ?? null;
+    if (status !== undefined) updateFields.status = status;
+    if (assigneeId !== undefined) updateFields.assigneeId = assigneeId || null;
+
+    const updatedDoc = await Task.findByIdAndUpdate(
+      taskId,
+      { $set: updateFields },
+      { returnDocument: 'after' }
+    ).lean();
+
+    const [updatedTask] = await hydrateWorkspaceTasks([updatedDoc]);
 
     res.status(200).json({ success: true, data: updatedTask });
   } catch (error) {
@@ -136,25 +137,22 @@ export const updateTask = async (req, res) => {
   }
 };
 
-// Delete a task
 export const deleteTask = async (req, res) => {
   try {
     const { taskId } = req.params;
 
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      include: { workspace: true }
-    });
-
+    const task = await Task.findById(taskId).lean();
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
-    const workspace = task.workspace;
-    // Authorized if workspace member
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
+    const workspace = task.workspaceId
+      ? await CollaborationRequest.findById(task.workspaceId).lean()
+      : null;
+
+    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    await prisma.task.delete({ where: { id: taskId } });
+    await Task.deleteOne({ _id: taskId });
 
     res.status(200).json({ success: true, message: 'Task deleted' });
   } catch (error) {

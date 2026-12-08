@@ -1,13 +1,13 @@
-import prisma from '../config/prisma.js';
+import Notification from '../models/Notification.js';
+import { formatDoc, formatDocs } from '../utils/dbHelpers.js';
 
 export const getNotifications = async (req, res, next) => {
   try {
-    const notifications = await prisma.notification.findMany({
-      where: { userId: req.user.id },
-      orderBy: { createdAt: 'desc' },
-      take: 50 // Limit for performance
-    });
-    res.json(notifications);
+    const notifications = await Notification.find({ userId: req.user.id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    res.json(formatDocs(notifications));
   } catch (error) {
     next(error);
   }
@@ -15,8 +15,9 @@ export const getNotifications = async (req, res, next) => {
 
 export const getUnreadCount = async (req, res, next) => {
   try {
-    const count = await prisma.notification.count({
-      where: { userId: req.user.id, isRead: false }
+    const count = await Notification.countDocuments({
+      userId: req.user.id,
+      isRead: false,
     });
     res.json({ count });
   } catch (error) {
@@ -27,11 +28,15 @@ export const getUnreadCount = async (req, res, next) => {
 export const markAsRead = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const notification = await prisma.notification.update({
-      where: { id, userId: req.user.id },
-      data: { isRead: true }
-    });
-    res.json(notification);
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, userId: req.user.id },
+      { $set: { isRead: true } },
+      { new: true }
+    ).lean();
+    if (!notification) {
+      return res.status(404).json({ message: 'Notification not found' });
+    }
+    res.json(formatDoc(notification));
   } catch (error) {
     next(error);
   }
@@ -39,10 +44,10 @@ export const markAsRead = async (req, res, next) => {
 
 export const markAllAsRead = async (req, res, next) => {
   try {
-    await prisma.notification.updateMany({
-      where: { userId: req.user.id, isRead: false },
-      data: { isRead: true }
-    });
+    await Notification.updateMany(
+      { userId: req.user.id, isRead: false },
+      { $set: { isRead: true } }
+    );
     res.json({ message: 'All notifications marked as read' });
   } catch (error) {
     next(error);

@@ -1,6 +1,9 @@
-import prisma from '../config/prisma.js';
+import CollaborationRequest from '../models/CollaborationRequest.js';
+import Issue from '../models/Issue.js';
+import IssueComment from '../models/IssueComment.js';
 import { createNotification } from '../services/notificationService.js';
 import { getIo } from '../socket.js';
+import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 const emitWorkspaceUpdate = (workspaceId, event, data) => {
   const io = getIo();
@@ -9,13 +12,31 @@ const emitWorkspaceUpdate = (workspaceId, event, data) => {
   }
 };
 
+const hydrateIssues = async (issueDocs) => {
+  const userIds = [];
+  for (const i of issueDocs) {
+    if (i.assigneeId) userIds.push(i.assigneeId);
+    if (i.creatorId) userIds.push(i.creatorId);
+  }
+  const usersMap = await loadUsersWithProfilesMap(userIds, {
+    userFields: 'name',
+    profileFields: 'userId profilePicture',
+  });
+
+  return issueDocs.map((doc) => {
+    const issue = formatDoc(doc);
+    issue.assignee = issue.assigneeId ? usersMap.get(issue.assigneeId) || null : null;
+    const creator = usersMap.get(issue.creatorId);
+    issue.creator = creator ? { id: creator.id, name: creator.name } : null;
+    return issue;
+  });
+};
+
 export const getWorkspaceIssues = async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    
-    const workspace = await prisma.collaborationRequest.findUnique({
-      where: { id: workspaceId }
-    });
+
+    const workspace = await CollaborationRequest.findById(workspaceId).lean();
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
     if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
@@ -23,14 +44,8 @@ export const getWorkspaceIssues = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const issues = await prisma.issue.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
-    });
+    const issueDocs = await Issue.find({ workspaceId }).sort({ createdAt: -1 }).lean();
+    const issues = await hydrateIssues(issueDocs);
 
     res.status(200).json({ success: true, data: issues });
   } catch (error) {
@@ -47,9 +62,7 @@ export const createIssue = async (req, res) => {
     if (!title || !title.trim()) return res.status(400).json({ success: false, message: 'Title is required' });
     if (!description || !description.trim()) return res.status(400).json({ success: false, message: 'Description is required' });
 
-    const workspace = await prisma.collaborationRequest.findUnique({
-      where: { id: workspaceId }
-    });
+    const workspace = await CollaborationRequest.findById(workspaceId).lean();
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
     if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
@@ -63,21 +76,17 @@ export const createIssue = async (req, res) => {
       }
     }
 
-    const issue = await prisma.issue.create({
-      data: {
-        workspaceId,
-        title: title.trim(),
-        description: description.trim(),
-        priority: priority || 'MEDIUM',
-        status: 'OPEN',
-        assigneeId,
-        creatorId: req.user.id
-      },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
+    const issueDoc = await Issue.create({
+      workspaceId,
+      title: title.trim(),
+      description: description.trim(),
+      priority: priority || 'MEDIUM',
+      status: 'OPEN',
+      assigneeId: assigneeId || null,
+      creatorId: req.user.id,
     });
+
+    const [issue] = await hydrateIssues([issueDoc]);
 
     if (assigneeId && assigneeId !== req.user.id) {
       await createNotification({
@@ -85,7 +94,7 @@ export const createIssue = async (req, res) => {
         type: 'ISSUE_ASSIGNED',
         title: 'New Issue Assigned',
         message: `You were assigned a new issue: "${issue.title}"`,
-        link: `/collaborations/${workspaceId}?tab=issues&issueId=${issue.id}`
+        link: `/collaborations/${workspaceId}?tab=issues&issueId=${issue.id}`,
       });
     }
 
@@ -102,15 +111,11 @@ export const updateIssue = async (req, res) => {
     const { issueId } = req.params;
     const { title, description, status, priority, assigneeId } = req.body;
 
-    const issue = await prisma.issue.findUnique({
-      where: { id: issueId },
-      include: { workspace: true }
-    });
-
+    const issue = await Issue.findById(issueId).lean();
     if (!issue) return res.status(404).json({ success: false, message: 'Issue not found' });
 
-    const workspace = issue.workspace;
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
+    const workspace = await CollaborationRequest.findById(issue.workspaceId).lean();
+    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
@@ -118,20 +123,21 @@ export const updateIssue = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
     }
 
-    const updatedIssue = await prisma.issue.update({
-      where: { id: issueId },
-      data: {
-        title: title !== undefined ? title.trim() : undefined,
-        description: description !== undefined ? description.trim() : undefined,
-        status,
-        priority,
-        assigneeId
-      },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { id: true, name: true } }
-      }
-    });
+    const updateFields = {};
+    if (title !== undefined) updateFields.title = title.trim();
+    if (description !== undefined) updateFields.description = description.trim();
+    if (status !== undefined) updateFields.status = status;
+    if (priority !== undefined) updateFields.priority = priority;
+    if (assigneeId !== undefined) updateFields.assigneeId = assigneeId || null;
+
+    const updatedDoc = await Issue.findByIdAndUpdate(
+      issueId,
+      { $set: updateFields },
+      { returnDocument: 'after' }
+    ).lean();
+
+    const [updatedIssue] = await hydrateIssues([updatedDoc]);
+    const workspaceId = String(workspace._id);
 
     if (assigneeId && assigneeId !== issue.assigneeId && assigneeId !== req.user.id) {
       await createNotification({
@@ -139,7 +145,7 @@ export const updateIssue = async (req, res) => {
         type: 'ISSUE_ASSIGNED',
         title: 'Issue Assigned',
         message: `You were assigned the issue: "${updatedIssue.title}"`,
-        link: `/collaborations/${workspace.id}?tab=issues&issueId=${issue.id}`
+        link: `/collaborations/${workspaceId}?tab=issues&issueId=${issueId}`,
       });
     } else if (status && status !== issue.status && issue.assigneeId && issue.assigneeId !== req.user.id) {
       await createNotification({
@@ -147,11 +153,11 @@ export const updateIssue = async (req, res) => {
         type: 'ISSUE_UPDATED',
         title: 'Issue Status Updated',
         message: `Status changed to ${status} for issue: "${updatedIssue.title}"`,
-        link: `/collaborations/${workspace.id}?tab=issues&issueId=${issue.id}`
+        link: `/collaborations/${workspaceId}?tab=issues&issueId=${issueId}`,
       });
     }
 
-    emitWorkspaceUpdate(workspace.id, 'workspace_issue_updated', updatedIssue);
+    emitWorkspaceUpdate(workspaceId, 'workspace_issue_updated', updatedIssue);
     res.status(200).json({ success: true, data: updatedIssue });
   } catch (error) {
     console.error('updateIssue error:', error);
@@ -163,21 +169,21 @@ export const deleteIssue = async (req, res) => {
   try {
     const { issueId } = req.params;
 
-    const issue = await prisma.issue.findUnique({
-      where: { id: issueId },
-      include: { workspace: true }
-    });
-
+    const issue = await Issue.findById(issueId).lean();
     if (!issue) return res.status(404).json({ success: false, message: 'Issue not found' });
 
-    const workspace = issue.workspace;
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
+    const workspace = await CollaborationRequest.findById(issue.workspaceId).lean();
+    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    await prisma.issue.delete({ where: { id: issueId } });
+    await Promise.all([
+      IssueComment.deleteMany({ issueId }),
+      Issue.deleteOne({ _id: issueId }),
+    ]);
 
-    emitWorkspaceUpdate(workspace.id, 'workspace_issue_deleted', { id: issueId });
+    const workspaceId = String(workspace._id);
+    emitWorkspaceUpdate(workspaceId, 'workspace_issue_deleted', { id: issueId });
     res.status(200).json({ success: true, message: 'Issue deleted' });
   } catch (error) {
     console.error('deleteIssue error:', error);

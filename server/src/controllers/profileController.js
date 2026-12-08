@@ -1,5 +1,39 @@
-import prisma from '../config/prisma.js';
+import Profile from '../models/Profile.js';
+import Skill from '../models/Skill.js';
+import UserSkill from '../models/UserSkill.js';
+import User from '../models/User.js';
 import { profileSchema } from '../validators/profileValidator.js';
+import {
+  escapeRegex,
+  formatDoc,
+  loadUserSkillsMap,
+  loadUsersWithProfilesMap,
+} from '../utils/dbHelpers.js';
+
+const syncUserSkills = async (userId, skills) => {
+  await UserSkill.deleteMany({ userId });
+  if (!Array.isArray(skills) || skills.length === 0) return;
+
+  const seenSkillIds = new Set();
+  for (const skill of skills) {
+    const skillName = skill.name.trim();
+    const skillRecord = await Skill.findOneAndUpdate(
+      { name: skillName },
+      { $setOnInsert: { name: skillName } },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
+
+    const skillId = String(skillRecord._id);
+    if (seenSkillIds.has(skillId)) continue;
+    seenSkillIds.add(skillId);
+
+    await UserSkill.create({
+      userId,
+      skillId,
+      level: skill.level || 'Beginner',
+    });
+  }
+};
 
 export const createProfile = async (req, res) => {
   try {
@@ -7,40 +41,27 @@ export const createProfile = async (req, res) => {
     const { skills, ...profileData } = validatedData;
     const userId = req.user.id;
 
-    const existingProfile = await prisma.profile.findUnique({ where: { userId } });
+    const existingProfile = await Profile.findOne({ userId }).select('_id').lean();
     if (existingProfile) {
       return res.status(400).json({ success: false, message: 'Profile already exists' });
     }
 
-    const profile = await prisma.profile.create({
-      data: {
-        ...profileData,
-        userId
-      }
+    const profileDoc = await Profile.create({
+      ...profileData,
+      userId,
     });
 
     if (skills && skills.length > 0) {
-      for (const skill of skills) {
-        const skillRecord = await prisma.skill.upsert({
-          where: { name: skill.name },
-          update: {},
-          create: { name: skill.name }
-        });
-        
-        await prisma.userSkill.create({
-          data: {
-            userId,
-            skillId: skillRecord.id,
-            level: skill.level || 'Beginner'
-          }
-        });
-      }
+      await syncUserSkills(userId, skills);
     }
 
-    res.status(201).json({ success: true, profile });
+    res.status(201).json({ success: true, profile: formatDoc(profileDoc) });
   } catch (error) {
     if (error.name === 'ZodError') {
       return res.status(400).json({ success: false, message: error.errors[0].message });
+    }
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'Profile already exists' });
     }
     console.error('Create Profile Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -49,16 +70,24 @@ export const createProfile = async (req, res) => {
 
 export const getMe = async (req, res) => {
   try {
-    const profile = await prisma.profile.findUnique({
-      where: { userId: req.user.id },
-      include: {
-        user: { select: { name: true, email: true, userSkills: { include: { skill: true } } } }
-      }
-    });
+    const userId = req.user.id;
+    const [profileDoc, userDoc, userSkillsMap] = await Promise.all([
+      Profile.findOne({ userId }).lean(),
+      User.findById(userId).select('name email').lean(),
+      loadUserSkillsMap([userId]),
+    ]);
 
-    if (!profile) {
+    if (!profileDoc) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
+
+    const profile = formatDoc(profileDoc);
+    profile.user = userDoc
+      ? {
+          ...formatDoc(userDoc),
+          userSkills: userSkillsMap.get(userId) || [],
+        }
+      : null;
 
     res.status(200).json({ success: true, profile });
   } catch (error) {
@@ -73,43 +102,33 @@ export const updateProfile = async (req, res) => {
     const { skills, ...profileData } = validatedData;
     const userId = req.user.id;
 
-    let profile = await prisma.profile.findUnique({ where: { userId } });
-    if (!profile) {
+    const existing = await Profile.findOne({ userId }).select('_id').lean();
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
 
-    profile = await prisma.profile.update({
-      where: { userId },
-      data: profileData
-    });
+    const updatedDoc = await Profile.findOneAndUpdate(
+      { userId },
+      { $set: profileData },
+      { returnDocument: 'after' }
+    ).lean();
 
     if (skills) {
-      // Clear existing skills for user
-      await prisma.userSkill.deleteMany({ where: { userId } });
-
-      for (const skill of skills) {
-        const skillRecord = await prisma.skill.upsert({
-          where: { name: skill.name },
-          update: {},
-          create: { name: skill.name }
-        });
-        
-        await prisma.userSkill.create({
-          data: {
-            userId,
-            skillId: skillRecord.id,
-            level: skill.level || 'Beginner'
-          }
-        });
-      }
+      await syncUserSkills(userId, skills);
     }
 
-    const updatedProfile = await prisma.profile.findUnique({
-      where: { userId },
-      include: {
-        user: { select: { name: true, userSkills: { include: { skill: true } } } }
-      }
-    });
+    const [userDoc, userSkillsMap] = await Promise.all([
+      User.findById(userId).select('name').lean(),
+      loadUserSkillsMap([userId]),
+    ]);
+
+    const updatedProfile = formatDoc(updatedDoc);
+    updatedProfile.user = userDoc
+      ? {
+          ...formatDoc(userDoc),
+          userSkills: userSkillsMap.get(userId) || [],
+        }
+      : null;
 
     res.status(200).json({ success: true, profile: updatedProfile });
   } catch (error) {
@@ -124,16 +143,23 @@ export const updateProfile = async (req, res) => {
 export const getProfileById = async (req, res) => {
   try {
     const { userId } = req.params;
-    const profile = await prisma.profile.findUnique({
-      where: { userId },
-      include: {
-        user: { select: { name: true, userSkills: { include: { skill: true } } } }
-      }
-    });
+    const [profileDoc, userDoc, userSkillsMap] = await Promise.all([
+      Profile.findOne({ userId }).lean(),
+      User.findById(userId).select('name').lean(),
+      loadUserSkillsMap([userId]),
+    ]);
 
-    if (!profile) {
+    if (!profileDoc) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
+
+    const profile = formatDoc(profileDoc);
+    profile.user = userDoc
+      ? {
+          ...formatDoc(userDoc),
+          userSkills: userSkillsMap.get(userId) || [],
+        }
+      : null;
 
     res.status(200).json({ success: true, profile });
   } catch (error) {
@@ -145,50 +171,84 @@ export const getProfileById = async (req, res) => {
 export const searchProfiles = async (req, res) => {
   try {
     const { name, skills, targetRole, page = 1, limit = 10 } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const take = parseInt(limit);
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const take = Math.max(1, parseInt(limit, 10) || 10);
+    const skip = (pageNum - 1) * take;
 
-    const where = {};
+    const query = {};
 
     if (targetRole) {
-      where.targetRole = { contains: targetRole, mode: 'insensitive' };
+      query.targetRole = { $regex: escapeRegex(targetRole), $options: 'i' };
     }
 
-    if (name || skills) {
-      where.user = {};
-      if (name) {
-        where.user.name = { contains: name, mode: 'insensitive' };
+    let constrainedUserIds = null;
+
+    if (name) {
+      const matchedUsers = await User.find({
+        name: { $regex: escapeRegex(name), $options: 'i' },
+      })
+        .select('_id')
+        .lean();
+      constrainedUserIds = new Set(matchedUsers.map((u) => String(u._id)));
+    }
+
+    if (skills) {
+      const skillsArray = (Array.isArray(skills) ? skills : skills.split(','))
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const skillRegexes = skillsArray.map((s) => new RegExp(`^${escapeRegex(s)}$`, 'i'));
+      const matchedSkills = await Skill.find({ name: { $in: skillRegexes } })
+        .select('_id')
+        .lean();
+      const skillIds = matchedSkills.map((s) => String(s._id));
+      const matchedUserSkills =
+        skillIds.length > 0
+          ? await UserSkill.find({ skillId: { $in: skillIds } }).select('userId').lean()
+          : [];
+      const skillUserIds = new Set(matchedUserSkills.map((us) => us.userId));
+
+      if (constrainedUserIds === null) {
+        constrainedUserIds = skillUserIds;
+      } else {
+        constrainedUserIds = new Set([...constrainedUserIds].filter((id) => skillUserIds.has(id)));
       }
-      if (skills) {
-        const skillsArray = Array.isArray(skills) ? skills : skills.split(',');
-        where.user.userSkills = {
-          some: {
-            skill: {
-              name: { in: skillsArray, mode: 'insensitive' }
-            }
+    }
+
+    if (constrainedUserIds !== null) {
+      query.userId = { $in: [...constrainedUserIds] };
+    }
+
+    const [profileDocs, total] = await Promise.all([
+      Profile.find(query).skip(skip).limit(take).lean(),
+      Profile.countDocuments(query),
+    ]);
+
+    const userIds = profileDocs.map((p) => p.userId);
+    const [usersMap, userSkillsMap] = await Promise.all([
+      loadUsersWithProfilesMap(userIds, { userFields: 'name', profileFields: null }),
+      loadUserSkillsMap(userIds),
+    ]);
+
+    const profiles = profileDocs.map((p) => {
+      const formatted = formatDoc(p);
+      const userObj = usersMap.get(formatted.userId);
+      formatted.user = userObj
+        ? {
+            id: userObj.id,
+            name: userObj.name,
+            userSkills: userSkillsMap.get(formatted.userId) || [],
           }
-        };
-      }
-    }
-
-    const profiles = await prisma.profile.findMany({
-      where,
-      skip,
-      take,
-      include: {
-        user: { select: { id: true, name: true, userSkills: { include: { skill: true } } } }
-      }
+        : null;
+      return formatted;
     });
-
-    const total = await prisma.profile.count({ where });
 
     res.status(200).json({
       success: true,
       count: profiles.length,
       total,
-      page: parseInt(page),
+      page: pageNum,
       totalPages: Math.ceil(total / take),
-      profiles
+      profiles,
     });
   } catch (error) {
     console.error('Search Profiles Error:', error);
@@ -202,19 +262,20 @@ export const updateAvatar = async (req, res) => {
     const { profilePicture } = req.body;
 
     if (!profilePicture) {
-      const profile = await prisma.profile.update({
-        where: { userId },
-        data: { profilePicture: null }
-      });
+      await Profile.findOneAndUpdate(
+        { userId },
+        { $set: { profilePicture: null } },
+        { returnDocument: 'after' }
+      );
       return res.status(200).json({ success: true, profilePicture: null });
     }
 
     if (!profilePicture.startsWith('data:image/')) {
       return res.status(400).json({ success: false, message: 'Invalid image format' });
     }
-    
+
     const allowedTypes = ['data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,'];
-    const isValidType = allowedTypes.some(type => profilePicture.startsWith(type));
+    const isValidType = allowedTypes.some((type) => profilePicture.startsWith(type));
     if (!isValidType) {
       return res.status(400).json({ success: false, message: 'Only JPG, PNG, and WEBP formats are allowed' });
     }
@@ -223,17 +284,11 @@ export const updateAvatar = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Image size must be less than 5MB' });
     }
 
-    let profile = await prisma.profile.findUnique({ where: { userId } });
-    if (!profile) {
-      profile = await prisma.profile.create({
-        data: { userId, profilePicture }
-      });
-    } else {
-      profile = await prisma.profile.update({
-        where: { userId },
-        data: { profilePicture }
-      });
-    }
+    const profile = await Profile.findOneAndUpdate(
+      { userId },
+      { $set: { profilePicture }, $setOnInsert: { userId } },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
 
     res.status(200).json({ success: true, profilePicture: profile.profilePicture });
   } catch (error) {

@@ -1,46 +1,68 @@
-import prisma from '../config/prisma.js';
+import Follow from '../models/Follow.js';
+import Post from '../models/Post.js';
+import Like from '../models/Like.js';
+import Comment from '../models/Comment.js';
+import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 export const getFeed = async (req, res) => {
   try {
     const { page = 1, limit = 10 } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+    const skip = (pageNum - 1) * limitNum;
     const userId = req.user.id;
 
-    // Get list of users the current user follows
-    const following = await prisma.follow.findMany({
-      where: { followerId: userId },
-      select: { followingId: true }
-    });
-
-    const followingIds = following.map(f => f.followingId);
-    
-    // Always include their own posts in their feed
+    const following = await Follow.find({ followerId: userId }).select('followingId').lean();
+    const followingIds = following.map((f) => f.followingId);
     followingIds.push(userId);
 
-    const posts = await prisma.post.findMany({
-      where: {
-        authorId: { in: followingIds }
-      },
-      skip,
-      take: parseInt(limit),
-      orderBy: { createdAt: 'desc' },
-      include: {
-        author: { select: { id: true, name: true, profile: { select: { profilePicture: true, targetRole: true } } } },
-        _count: { select: { likes: true, comments: true } }
-      }
-    });
+    const filter = { authorId: { $in: followingIds } };
 
-    const total = await prisma.post.count({
-      where: {
-        authorId: { in: followingIds }
-      }
+    const [postDocs, total] = await Promise.all([
+      Post.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNum).lean(),
+      Post.countDocuments(filter),
+    ]);
+
+    const postIds = postDocs.map((p) => String(p._id));
+    const authorIds = postDocs.map((p) => p.authorId);
+
+    const [authorMap, likeCounts, commentCounts] = await Promise.all([
+      loadUsersWithProfilesMap(authorIds, {
+        userFields: 'name',
+        profileFields: 'userId profilePicture targetRole',
+      }),
+      postIds.length > 0
+        ? Like.aggregate([
+            { $match: { postId: { $in: postIds } } },
+            { $group: { _id: '$postId', count: { $sum: 1 } } },
+          ])
+        : Promise.resolve([]),
+      postIds.length > 0
+        ? Comment.aggregate([
+            { $match: { postId: { $in: postIds } } },
+            { $group: { _id: '$postId', count: { $sum: 1 } } },
+          ])
+        : Promise.resolve([]),
+    ]);
+
+    const likeMap = new Map(likeCounts.map((item) => [String(item._id), item.count]));
+    const commentMap = new Map(commentCounts.map((item) => [String(item._id), item.count]));
+
+    const posts = postDocs.map((doc) => {
+      const post = formatDoc(doc);
+      post.author = authorMap.get(post.authorId) || null;
+      post._count = {
+        likes: likeMap.get(post.id) || 0,
+        comments: commentMap.get(post.id) || 0,
+      };
+      return post;
     });
 
     res.status(200).json({
       success: true,
       posts,
-      page: parseInt(page),
-      totalPages: Math.ceil(total / parseInt(limit))
+      page: pageNum,
+      totalPages: Math.ceil(total / limitNum),
     });
   } catch (error) {
     console.error('Feed Error:', error);

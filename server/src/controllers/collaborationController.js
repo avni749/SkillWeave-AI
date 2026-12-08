@@ -1,43 +1,76 @@
-import prisma from '../config/prisma.js';
+import CollaborationRoom from '../models/CollaborationRoom.js';
+import CollaborationRoomMember from '../models/CollaborationRoomMember.js';
+import TeamMessage from '../models/TeamMessage.js';
+import Task from '../models/Task.js';
+import User from '../models/User.js';
 import { createNotification } from '../services/notificationService.js';
+import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
+
+const hydrateMembers = async (memberDocs, profileFields = 'userId profilePicture') => {
+  const userIds = memberDocs.map((m) => m.userId);
+  const usersMap = await loadUsersWithProfilesMap(userIds, {
+    userFields: 'name',
+    profileFields,
+  });
+
+  return memberDocs.map((m) => {
+    const member = formatDoc(m);
+    member.user = usersMap.get(member.userId) || null;
+    return member;
+  });
+};
+
+const hydrateTasks = async (taskDocs) => {
+  const userIds = [];
+  for (const t of taskDocs) {
+    if (t.assigneeId) userIds.push(t.assigneeId);
+    if (t.creatorId) userIds.push(t.creatorId);
+  }
+  const usersMap = await loadUsersWithProfilesMap(userIds, {
+    userFields: 'name',
+    profileFields: 'userId profilePicture',
+  });
+
+  return taskDocs.map((t) => {
+    const task = formatDoc(t);
+    task.assignee = task.assigneeId ? usersMap.get(task.assigneeId) || null : null;
+    const creator = usersMap.get(task.creatorId);
+    task.creator = creator ? { id: creator.id, name: creator.name } : null;
+    return task;
+  });
+};
 
 export const createRoom = async (req, res, next) => {
   try {
     const { name, description, memberIds } = req.body;
-    
-    // Create the room with the creator as a member
-    const room = await prisma.collaborationRoom.create({
-      data: {
-        name,
-        description,
-        creatorId: req.user.id,
-        members: {
-          create: [
-            { userId: req.user.id },
-            ...(memberIds || []).map(id => ({ userId: id }))
-          ]
-        }
-      },
-      include: {
-        members: {
-          include: {
-            user: {
-              select: { id: true, name: true, profile: { select: { profilePicture: true } } }
-            }
-          }
-        }
-      }
-    });
 
-    // Create notifications for added members (except creator)
-    if (memberIds && memberIds.length > 0) {
-      await Promise.all(memberIds.map(id => createNotification({
-        userId: id,
-        type: 'ROOM_ADDED',
-        title: 'Added to Collaboration Room',
-        message: `You were added to ${room.name}.`,
-        link: `/collaborations/${room.id}`
-      })));
+    const roomDoc = await CollaborationRoom.create({
+      name,
+      description: description ?? null,
+      creatorId: req.user.id,
+    });
+    const room = formatDoc(roomDoc);
+
+    const uniqueMemberIds = [...new Set([req.user.id, ...(memberIds || [])].filter(Boolean))];
+    const memberDocs = await CollaborationRoomMember.insertMany(
+      uniqueMemberIds.map((uid) => ({ roomId: room.id, userId: uid }))
+    );
+
+    room.members = await hydrateMembers(memberDocs);
+
+    const addedOtherIds = uniqueMemberIds.filter((id) => id !== req.user.id);
+    if (addedOtherIds.length > 0) {
+      await Promise.all(
+        addedOtherIds.map((id) =>
+          createNotification({
+            userId: id,
+            type: 'ROOM_ADDED',
+            title: 'Added to Collaboration Room',
+            message: `You were added to ${room.name}.`,
+            link: `/collaborations/${room.id}`,
+          })
+        )
+      );
     }
 
     res.status(201).json(room);
@@ -48,24 +81,40 @@ export const createRoom = async (req, res, next) => {
 
 export const getRooms = async (req, res, next) => {
   try {
-    const rooms = await prisma.collaborationRoom.findMany({
-      where: {
-        members: {
-          some: { userId: req.user.id }
-        }
-      },
-      include: {
-        members: {
-          include: {
-            user: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } }
-          }
-        },
-        _count: {
-          select: { tasks: true }
-        }
-      },
-      orderBy: { updatedAt: 'desc' }
+    const memberships = await CollaborationRoomMember.find({ userId: req.user.id })
+      .select('roomId')
+      .lean();
+    const roomIds = [...new Set(memberships.map((m) => m.roomId))];
+
+    if (roomIds.length === 0) {
+      return res.json([]);
+    }
+
+    const [roomDocs, allMemberDocs, taskCounts] = await Promise.all([
+      CollaborationRoom.find({ _id: { $in: roomIds } }).sort({ updatedAt: -1 }).lean(),
+      CollaborationRoomMember.find({ roomId: { $in: roomIds } }).lean(),
+      Task.aggregate([
+        { $match: { roomId: { $in: roomIds } } },
+        { $group: { _id: '$roomId', count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const hydratedMembers = await hydrateMembers(allMemberDocs);
+    const membersByRoom = new Map();
+    for (const m of hydratedMembers) {
+      if (!membersByRoom.has(m.roomId)) membersByRoom.set(m.roomId, []);
+      membersByRoom.get(m.roomId).push(m);
+    }
+
+    const taskCountMap = new Map(taskCounts.map((t) => [String(t._id), t.count]));
+
+    const rooms = roomDocs.map((doc) => {
+      const room = formatDoc(doc);
+      room.members = membersByRoom.get(room.id) || [];
+      room._count = { tasks: taskCountMap.get(room.id) || 0 };
+      return room;
     });
+
     res.json(rooms);
   } catch (error) {
     next(error);
@@ -75,29 +124,32 @@ export const getRooms = async (req, res, next) => {
 export const getRoomById = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    const room = await prisma.collaborationRoom.findFirst({
-      where: {
-        id: roomId,
-        members: {
-          some: { userId: req.user.id }
-        }
-      },
-      include: {
-        members: {
-          include: {
-            user: { select: { id: true, name: true, profile: { select: { profilePicture: true, targetRole: true } } } }
-          }
-        },
-        creator: { select: { name: true } },
-        _count: {
-          select: { tasks: true }
-        }
-      }
-    });
+    const membership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
 
-    if (!room) {
+    if (!membership) {
       return res.status(404).json({ message: 'Room not found or you are not a member' });
     }
+
+    const roomDoc = await CollaborationRoom.findById(roomId).lean();
+    if (!roomDoc) {
+      return res.status(404).json({ message: 'Room not found or you are not a member' });
+    }
+
+    const [memberDocs, creatorDoc, taskCount] = await Promise.all([
+      CollaborationRoomMember.find({ roomId }).lean(),
+      User.findById(roomDoc.creatorId).select('name').lean(),
+      Task.countDocuments({ roomId }),
+    ]);
+
+    const room = formatDoc(roomDoc);
+    room.members = await hydrateMembers(memberDocs, 'userId profilePicture targetRole');
+    room.creator = creatorDoc ? { name: creatorDoc.name } : null;
+    room._count = { tasks: taskCount };
 
     res.json(room);
   } catch (error) {
@@ -109,39 +161,40 @@ export const addMember = async (req, res, next) => {
   try {
     const { roomId } = req.params;
     const { userId } = req.body;
-    
-    // Check if the current user is in the room
-    const checkMembership = await prisma.collaborationRoomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: req.user.id } }
-    });
-    
+
+    const checkMembership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
+
     if (!checkMembership) {
       return res.status(403).json({ message: 'Not authorized to add members' });
     }
 
-    const newMember = await prisma.collaborationRoomMember.create({
-      data: {
-        roomId,
-        userId
-      },
-      include: {
-        user: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } }
-      }
-    });
+    const existing = await CollaborationRoomMember.findOne({ roomId, userId })
+      .select('_id')
+      .lean();
+    if (existing) {
+      return res.status(400).json({ message: 'User is already a member' });
+    }
 
-    const room = await prisma.collaborationRoom.findUnique({ where: { id: roomId } });
+    const newMemberDoc = await CollaborationRoomMember.create({ roomId, userId });
+    const [hydrated] = await hydrateMembers([newMemberDoc]);
+    const room = await CollaborationRoom.findById(roomId).select('name').lean();
 
     await createNotification({
       userId,
       type: 'ROOM_ADDED',
       title: 'Added to Collaboration Room',
-      message: `You were added to ${room.name}.`,
-      link: `/collaborations/${roomId}`
+      message: `You were added to ${room?.name || 'a collaboration room'}.`,
+      link: `/collaborations/${roomId}`,
     });
 
-    res.status(201).json(newMember);
+    res.status(201).json(hydrated);
   } catch (error) {
-    if (error.code === 'P2002') {
+    if (error.code === 11000) {
       return res.status(400).json({ message: 'User is already a member' });
     }
     next(error);
@@ -151,24 +204,29 @@ export const addMember = async (req, res, next) => {
 export const getRoomMessages = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    
-    // Verify membership
-    const membership = await prisma.collaborationRoomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: req.user.id } }
-    });
-    
+
+    const membership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
+
     if (!membership) return res.status(403).json({ message: 'Unauthorized' });
 
-    const messages = await prisma.teamMessage.findMany({
-      where: { roomId },
-      include: {
-        sender: {
-          select: { id: true, name: true, profile: { select: { profilePicture: true } } }
-        }
-      },
-      orderBy: { createdAt: 'asc' }
+    const messageDocs = await TeamMessage.find({ roomId }).sort({ createdAt: 1 }).lean();
+    const senderIds = messageDocs.map((m) => m.senderId);
+    const senderMap = await loadUsersWithProfilesMap(senderIds, {
+      userFields: 'name',
+      profileFields: 'userId profilePicture',
     });
-    
+
+    const messages = messageDocs.map((m) => {
+      const msg = formatDoc(m);
+      msg.sender = senderMap.get(msg.senderId) || null;
+      return msg;
+    });
+
     res.json(messages);
   } catch (error) {
     next(error);
@@ -178,21 +236,18 @@ export const getRoomMessages = async (req, res, next) => {
 export const getTasks = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    
-    const membership = await prisma.collaborationRoomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: req.user.id } }
-    });
-    
+
+    const membership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
+
     if (!membership) return res.status(403).json({ message: 'Unauthorized' });
 
-    const tasks = await prisma.task.findMany({
-      where: { roomId },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { name: true } }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
+    const taskDocs = await Task.find({ roomId }).sort({ createdAt: -1 }).lean();
+    const tasks = await hydrateTasks(taskDocs);
 
     res.json(tasks);
   } catch (error) {
@@ -204,26 +259,25 @@ export const createTask = async (req, res, next) => {
   try {
     const { roomId } = req.params;
     const { title, description, assigneeId } = req.body;
-    
-    const membership = await prisma.collaborationRoomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: req.user.id } }
-    });
-    
+
+    const membership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
+
     if (!membership) return res.status(403).json({ message: 'Unauthorized' });
 
-    const task = await prisma.task.create({
-      data: {
-        roomId,
-        title,
-        description,
-        assigneeId,
-        creatorId: req.user.id
-      },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { name: true } }
-      }
+    const taskDoc = await Task.create({
+      roomId,
+      title,
+      description: description ?? null,
+      assigneeId: assigneeId || null,
+      creatorId: req.user.id,
     });
+
+    const [task] = await hydrateTasks([taskDoc]);
 
     if (assigneeId && assigneeId !== req.user.id) {
       await createNotification({
@@ -231,7 +285,7 @@ export const createTask = async (req, res, next) => {
         type: 'TASK_ASSIGNED',
         title: 'New Task Assigned',
         message: `You were assigned a task: ${title}`,
-        link: `/collaborations/${roomId}`
+        link: `/collaborations/${roomId}`,
       });
     }
 
@@ -244,46 +298,44 @@ export const createTask = async (req, res, next) => {
 export const updateTaskStatus = async (req, res, next) => {
   try {
     const { roomId, taskId } = req.params;
-    const { status } = req.body; // TODO, IN_PROGRESS, COMPLETED
+    const { status } = req.body;
 
-    const membership = await prisma.collaborationRoomMember.findUnique({
-      where: { roomId_userId: { roomId, userId: req.user.id } }
-    });
+    const membership = await CollaborationRoomMember.findOne({
+      roomId,
+      userId: req.user.id,
+    })
+      .select('_id')
+      .lean();
     if (!membership) return res.status(403).json({ message: 'Unauthorized' });
 
-    const task = await prisma.task.update({
-      where: { id: taskId, roomId },
-      data: { status },
-      include: {
-        assignee: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        creator: { select: { name: true } }
-      }
-    });
+    const taskDoc = await Task.findOneAndUpdate(
+      { _id: taskId, roomId },
+      { $set: { status } },
+      { returnDocument: 'after' }
+    ).lean();
+
+    if (!taskDoc) {
+      return res.status(404).json({ message: 'Task not found' });
+    }
+
+    const [task] = await hydrateTasks([taskDoc]);
 
     if (status === 'COMPLETED') {
-      const room = await prisma.collaborationRoom.findUnique({
-        where: { id: roomId },
-        include: { members: true }
-      });
-      // Notify other members
-      const notifications = room.members
-        .filter(m => m.userId !== req.user.id)
-        .map(m => ({
-          userId: m.userId,
-          type: 'TASK_COMPLETED',
-          title: 'Task Completed',
-          message: `${req.user.name} completed task: ${task.title}`,
-          link: `/collaborations/${roomId}`
-        }));
-        
-      if (notifications.length > 0) {
-        await Promise.all(notifications.map(n => createNotification({
-          userId: n.userId,
-          type: n.type,
-          title: n.title,
-          message: n.message,
-          link: n.link
-        })));
+      const members = await CollaborationRoomMember.find({ roomId }).select('userId').lean();
+      const otherMembers = members.filter((m) => m.userId !== req.user.id);
+
+      if (otherMembers.length > 0) {
+        await Promise.all(
+          otherMembers.map((m) =>
+            createNotification({
+              userId: m.userId,
+              type: 'TASK_COMPLETED',
+              title: 'Task Completed',
+              message: `${req.user.name} completed task: ${task.title}`,
+              link: `/collaborations/${roomId}`,
+            })
+          )
+        );
       }
     }
 

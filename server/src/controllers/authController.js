@@ -1,6 +1,8 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import prisma from '../config/prisma.js';
+import User from '../models/User.js';
+import Profile from '../models/Profile.js';
+import RefreshToken from '../models/RefreshToken.js';
 import { generateAccessToken, generateRefreshToken } from '../utils/generateToken.js';
 import { registerSchema, loginSchema } from '../validators/authValidator.js';
 
@@ -17,8 +19,9 @@ export const registerUser = async (req, res) => {
   try {
     const validatedData = registerSchema.parse(req.body);
     const { name, email, password } = validatedData;
+    const normalizedEmail = email.toLowerCase().trim();
 
-    const userExists = await prisma.user.findUnique({ where: { email } });
+    const userExists = await User.findOne({ email: normalizedEmail }).select('_id').lean();
     if (userExists) {
       return res.status(400).json({ success: false, message: 'User already exists' });
     }
@@ -26,12 +29,10 @@ export const registerUser = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-      },
+    await User.create({
+      name,
+      email: normalizedEmail,
+      password: hashedPassword,
     });
 
     res.status(201).json({
@@ -43,6 +44,9 @@ export const registerUser = async (req, res) => {
     if (error.name === 'ZodError') {
       return res.status(400).json({ success: false, message: error.errors[0].message });
     }
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'User already exists' });
+    }
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -51,11 +55,9 @@ export const loginUser = async (req, res) => {
   try {
     const validatedData = loginSchema.parse(req.body);
     const { email, password } = validatedData;
+    const normalizedEmail = email.toLowerCase().trim();
 
-    const user = await prisma.user.findUnique({ 
-      where: { email },
-      include: { profile: { select: { profilePicture: true } } }
-    });
+    const user = await User.findOne({ email: normalizedEmail }).select('+password').lean();
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
@@ -65,17 +67,17 @@ export const loginUser = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
-    const accessToken = generateAccessToken(user.id);
-    const refreshToken = generateRefreshToken(user.id);
+    const userId = String(user._id);
+    const profile = await Profile.findOne({ userId }).select('profilePicture').lean();
 
-    // Save refresh token in DB
+    const accessToken = generateAccessToken(userId);
+    const refreshToken = generateRefreshToken(userId);
+
     const decodedRefresh = jwt.decode(refreshToken);
-    await prisma.refreshToken.create({
-      data: {
-        token: refreshToken,
-        userId: user.id,
-        expiresAt: new Date(decodedRefresh.exp * 1000),
-      },
+    await RefreshToken.create({
+      token: refreshToken,
+      userId,
+      expiresAt: new Date(decodedRefresh.exp * 1000),
     });
 
     setRefreshTokenCookie(res, refreshToken);
@@ -84,10 +86,10 @@ export const loginUser = async (req, res) => {
       success: true,
       accessToken,
       user: {
-        id: user.id,
+        id: userId,
         name: user.name,
         email: user.email,
-        profile: user.profile
+        profile: profile ? { profilePicture: profile.profilePicture ?? null } : null,
       },
     });
   } catch (error) {
@@ -108,11 +110,9 @@ export const refreshTokenHandler = async (req, res) => {
   try {
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
 
-    const storedToken = await prisma.refreshToken.findUnique({
-      where: { token: refreshToken },
-    });
+    const storedToken = await RefreshToken.findOne({ token: refreshToken });
 
-    if (!storedToken || storedToken.revoked) {
+    if (!storedToken || storedToken.revoked || storedToken.expiresAt < new Date()) {
       return res.status(401).json({ success: false, message: 'Token is invalid or revoked' });
     }
 
@@ -120,18 +120,13 @@ export const refreshTokenHandler = async (req, res) => {
     const newRefreshToken = generateRefreshToken(decoded.id);
 
     // Rotate refresh token
-    await prisma.refreshToken.update({
-      where: { id: storedToken.id },
-      data: { revoked: true },
-    });
+    await RefreshToken.findByIdAndUpdate(storedToken._id, { $set: { revoked: true } });
 
     const decodedNewRefresh = jwt.decode(newRefreshToken);
-    await prisma.refreshToken.create({
-      data: {
-        token: newRefreshToken,
-        userId: decoded.id,
-        expiresAt: new Date(decodedNewRefresh.exp * 1000),
-      },
+    await RefreshToken.create({
+      token: newRefreshToken,
+      userId: decoded.id,
+      expiresAt: new Date(decodedNewRefresh.exp * 1000),
     });
 
     setRefreshTokenCookie(res, newRefreshToken);
@@ -140,7 +135,7 @@ export const refreshTokenHandler = async (req, res) => {
       success: true,
       accessToken,
     });
-  } catch (error) {
+  } catch {
     res.status(401).json({ success: false, message: 'Not authorized, token failed' });
   }
 };
@@ -150,10 +145,10 @@ export const logoutUser = async (req, res) => {
 
   if (refreshToken) {
     try {
-      await prisma.refreshToken.updateMany({
-        where: { token: refreshToken },
-        data: { revoked: true },
-      });
+      await RefreshToken.updateMany(
+        { token: refreshToken },
+        { $set: { revoked: true } }
+      );
     } catch (error) {
       console.error('Error revoking token on logout:', error);
     }
