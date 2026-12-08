@@ -23,7 +23,7 @@ import rateLimit from 'express-rate-limit';
 
 const app = express();
 
-// Global Rate Limiting (Security Review)
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 100, // Limit each IP to 100 requests per windowMs
@@ -31,22 +31,50 @@ const apiLimiter = rateLimit({
 });
 
 // Middleware
-const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  process.env.CLIENT_URL
-].filter(Boolean);
+const normalizeOrigin = (origin) => {
+  if (typeof origin !== 'string') return '';
+  return origin.trim().replace(/\/+$/, '');
+};
 
-app.use(cors({
+const getAllowedOrigins = () => {
+  const envOrigins = (process.env.CLIENT_URL || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  return new Set(
+    [
+      'http://localhost:5173',
+      'http://localhost:5174',
+      'https://skillweave-ai-five.vercel.app',
+      ...envOrigins,
+    ].map(normalizeOrigin)
+  );
+};
+
+const corsOptions = {
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
+    if (!origin) {
+      return callback(null, true);
     }
+
+    const normalizedOrigin = normalizeOrigin(origin);
+    if (getAllowedOrigins().has(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
+    const corsError = new Error('Not allowed by CORS');
+    corsError.statusCode = 403;
+    return callback(corsError);
   },
-  credentials: true
-}));
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(cookieParser());
