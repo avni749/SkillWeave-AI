@@ -14,15 +14,15 @@ SkillWeave AI is an intelligent developer community platform designed to connect
 ## 🛠️ Tech Stack
 
 - **Frontend**: React.js, Vite, Tailwind CSS, React Router, Axios, Lucide React.
-- **Backend**: Node.js, Express.js, Prisma ORM, JWT, bcryptjs.
-- **Database**: PostgreSQL.
+- **Backend**: Node.js, Express.js, Mongoose, JWT, bcryptjs.
+- **Database**: MongoDB (Local or MongoDB Atlas).
 - **AI Integration**: `@google/genai` (Gemini-3.5-flash).
 
 ## 📦 Local Setup Instructions
 
 ### 1. Prerequisites
 - Node.js (v18+)
-- PostgreSQL (Local or Managed Database like Supabase / Neon)
+- MongoDB (Local instance or MongoDB Atlas cluster)
 - A Gemini API Key from Google AI Studio
 
 ### 2. Backend Setup
@@ -35,17 +35,16 @@ SkillWeave AI is an intelligent developer community platform designed to connect
    ```env
    NODE_ENV=development
    PORT=5000
-   DATABASE_URL="postgresql://user:password@localhost:5432/skillweave?schema=public"
-   JWT_ACCESS_SECRET="your_access_secret_key"
+   MONGODB_URI="mongodb://127.0.0.1:27017/skillweave"
+   DATABASE_URL="mongodb://127.0.0.1:27017/skillweave"
+   JWT_SECRET="your_access_secret_key"
+   JWT_EXPIRES_IN="15m"
    JWT_REFRESH_SECRET="your_refresh_secret_key"
+   JWT_REFRESH_EXPIRES_IN="7d"
    GEMINI_API_KEY="your_actual_gemini_api_key"
    CLIENT_URL="http://localhost:5173"
    ```
-3. Run database migrations:
-   ```bash
-   npx prisma migrate dev
-   ```
-4. Start the backend server:
+3. Start the backend server:
    ```bash
    npm run dev
    ```
@@ -69,9 +68,9 @@ SkillWeave AI is an intelligent developer community platform designed to connect
 
 ## 🌍 Production Deployment
 
-### Database (Managed PostgreSQL)
-1. Provision a PostgreSQL instance using Supabase, Neon, or Render.
-2. Retrieve the connection string.
+### Database (MongoDB Atlas)
+1. Provision a free M0 or production cluster on MongoDB Atlas.
+2. Retrieve the connection string URI.
 
 ### Backend (Render)
 This project includes a `render.yaml` configuration file for zero-config deployment.
@@ -79,8 +78,8 @@ This project includes a `render.yaml` configuration file for zero-config deploym
 2. Select **Blueprint** deployment or create a new Web Service using the `server` root directory.
 3. Add the following Environment Variables in the Render Dashboard:
    - `NODE_ENV`: `production`
-   - `DATABASE_URL`: Your production PostgreSQL URL
-   - `JWT_ACCESS_SECRET`: A secure random string
+   - `MONGODB_URI`: Your production MongoDB Atlas connection string
+   - `JWT_SECRET`: A secure random string
    - `JWT_REFRESH_SECRET`: A secure random string
    - `GEMINI_API_KEY`: Your Gemini API key
    - `CLIENT_URL`: The URL of your Vercel frontend (e.g., `https://skillweave.vercel.app`)

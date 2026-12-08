@@ -1,13 +1,18 @@
-import prisma from './src/config/prisma.js';
+import dotenv from 'dotenv';
+import connectDB, { disconnectDB } from './src/config/db.js';
+import User from './src/models/User.js';
+
+dotenv.config();
 
 async function testDb() {
   try {
-    const users = await prisma.user.findMany();
-    console.log('Users:', users);
+    await connectDB();
+    const users = await User.find().lean();
+    console.log('Users count:', users.length);
   } catch (e) {
     console.error('DB Error:', e);
   } finally {
-    await prisma.$disconnect();
+    await disconnectDB();
   }
 }
 
