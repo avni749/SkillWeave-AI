@@ -1,47 +1,69 @@
-import prisma from '../config/prisma.js';
+import Conversation from '../models/Conversation.js';
+import Message from '../models/Message.js';
+import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 export const getConversations = async (req, res) => {
   const userId = req.user.id;
   try {
-    const conversations = await prisma.conversation.findMany({
-      where: {
-        OR: [{ user1Id: userId }, { user2Id: userId }]
-      },
-      include: {
-        user1: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        user2: { select: { id: true, name: true, profile: { select: { profilePicture: true } } } },
-        messages: {
-          orderBy: { createdAt: 'desc' },
-          take: 1
-        }
-      },
-      orderBy: { updatedAt: 'desc' }
-    });
+    const conversations = await Conversation.find({
+      $or: [{ user1Id: userId }, { user2Id: userId }],
+    })
+      .sort({ updatedAt: -1 })
+      .lean();
 
-    const formatted = conversations.map(c => {
-      const otherUser = c.user1Id === userId ? c.user2 : c.user1;
-      // Get count of unread messages for this user in this conversation
-      // We'll calculate it via a separate query for accuracy, but doing it in JS if small isn't ideal.
-      // Alternatively, we can let the frontend fetch unread count or rely on a simple query.
-      return {
-        id: c.id,
-        otherUser,
-        lastMessage: c.messages[0] || null,
-        updatedAt: c.updatedAt
-      };
-    });
+    const otherUserIds = conversations.map((c) =>
+      c.user1Id === userId ? c.user2Id : c.user1Id
+    );
+    const convIds = conversations.map((c) => String(c._id));
 
-    // Manually attach unread counts
-    for (let conv of formatted) {
-      const unreadCount = await prisma.message.count({
-        where: {
-          conversationId: conv.id,
-          senderId: conv.otherUser.id,
-          isRead: false
-        }
-      });
-      conv.unreadCount = unreadCount;
-    }
+    const [usersMap, lastMessagesAgg, unreadAgg] = await Promise.all([
+      loadUsersWithProfilesMap(otherUserIds, {
+        userFields: 'name',
+        profileFields: 'userId profilePicture',
+      }),
+      convIds.length > 0
+        ? Message.aggregate([
+            { $match: { conversationId: { $in: convIds } } },
+            { $sort: { createdAt: -1 } },
+            { $group: { _id: '$conversationId', doc: { $first: '$$ROOT' } } },
+          ])
+        : Promise.resolve([]),
+      convIds.length > 0
+        ? Message.aggregate([
+            {
+              $match: {
+                conversationId: { $in: convIds },
+                senderId: { $ne: userId },
+                isRead: false,
+              },
+            },
+            { $group: { _id: '$conversationId', count: { $sum: 1 } } },
+          ])
+        : Promise.resolve([]),
+    ]);
+
+    const lastMsgMap = new Map(
+      lastMessagesAgg.map((item) => [String(item._id), formatDoc(item.doc)])
+    );
+    const unreadMap = new Map(
+      unreadAgg.map((item) => [String(item._id), item.count])
+    );
+
+    const formatted = conversations
+      .map((c) => {
+        const convId = String(c._id);
+        const otherId = c.user1Id === userId ? c.user2Id : c.user1Id;
+        const otherUser = usersMap.get(otherId) || null;
+        if (!otherUser) return null;
+        return {
+          id: convId,
+          otherUser,
+          lastMessage: lastMsgMap.get(convId) || null,
+          unreadCount: unreadMap.get(convId) || 0,
+          updatedAt: c.updatedAt,
+        };
+      })
+      .filter(Boolean);
 
     res.json({ success: true, conversations: formatted });
   } catch (err) {
@@ -53,29 +75,64 @@ export const getConversations = async (req, res) => {
 export const getOrCreateConversation = async (req, res) => {
   const userId = req.user.id;
   const otherUserId = req.params.userId;
-  
+
   if (userId === otherUserId) {
     return res.status(400).json({ success: false, message: 'Cannot chat with yourself' });
   }
 
   try {
-    let conversation = await prisma.conversation.findFirst({
-      where: {
-        OR: [
-          { user1Id: userId, user2Id: otherUserId },
-          { user1Id: otherUserId, user2Id: userId }
-        ]
-      }
+    const usersMap = await loadUsersWithProfilesMap([otherUserId], {
+      userFields: 'name',
+      profileFields: 'userId profilePicture',
     });
+    const otherUser = usersMap.get(otherUserId);
+
+    if (!otherUser) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    let conversation = await Conversation.findOne({
+      $or: [
+        { user1Id: userId, user2Id: otherUserId },
+        { user1Id: otherUserId, user2Id: userId },
+      ],
+    }).lean();
 
     if (!conversation) {
       const [u1, u2] = userId < otherUserId ? [userId, otherUserId] : [otherUserId, userId];
-      conversation = await prisma.conversation.create({
-        data: { user1Id: u1, user2Id: u2 }
-      });
+      try {
+        const created = await Conversation.create({ user1Id: u1, user2Id: u2 });
+        conversation = formatDoc(created);
+      } catch (err) {
+        if (err.code === 11000) {
+          conversation = await Conversation.findOne({ user1Id: u1, user2Id: u2 }).lean();
+        } else {
+          throw err;
+        }
+      }
     }
 
-    res.json({ success: true, conversationId: conversation.id });
+    const convObj = formatDoc(conversation);
+    const [lastMessageDoc, unreadCount] = await Promise.all([
+      Message.findOne({ conversationId: convObj.id }).sort({ createdAt: -1 }).lean(),
+      Message.countDocuments({
+        conversationId: convObj.id,
+        senderId: { $ne: userId },
+        isRead: false,
+      }),
+    ]);
+
+    res.json({
+      success: true,
+      conversationId: convObj.id,
+      conversation: {
+        id: convObj.id,
+        otherUser,
+        lastMessage: lastMessageDoc ? formatDoc(lastMessageDoc) : null,
+        unreadCount,
+        updatedAt: convObj.updatedAt,
+      },
+    });
   } catch (err) {
     console.error('getOrCreateConversation Error:', err);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -87,25 +144,31 @@ export const getMessages = async (req, res) => {
   const { conversationId } = req.params;
 
   try {
-    const conv = await prisma.conversation.findFirst({
-      where: {
-        id: conversationId,
-        OR: [{ user1Id: userId }, { user2Id: userId }]
-      }
-    });
-    
+    const conv = await Conversation.findOne({
+      _id: conversationId,
+      $or: [{ user1Id: userId }, { user2Id: userId }],
+    })
+      .select('_id')
+      .lean();
+
     if (!conv) {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
-    const messages = await prisma.message.findMany({
-      where: { conversationId },
-      orderBy: { createdAt: 'asc' },
-      include: {
-        sender: {
-          select: { id: true, name: true, profile: { select: { profilePicture: true } } }
-        }
-      }
+    const messageDocs = await Message.find({ conversationId })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const senderIds = messageDocs.map((m) => m.senderId);
+    const senderMap = await loadUsersWithProfilesMap(senderIds, {
+      userFields: 'name',
+      profileFields: 'userId profilePicture',
+    });
+
+    const messages = messageDocs.map((m) => {
+      const msg = formatDoc(m);
+      msg.sender = senderMap.get(msg.senderId) || null;
+      return msg;
     });
 
     res.json({ success: true, messages });

@@ -1,22 +1,39 @@
-import prisma from '../config/prisma.js';
+import CollaborationRoomMember from '../models/CollaborationRoomMember.js';
+import CollaborationRequest from '../models/CollaborationRequest.js';
+import Notification from '../models/Notification.js';
+import Task from '../models/Task.js';
+import Conversation from '../models/Conversation.js';
+import Message from '../models/Message.js';
 
 export const getDashboardStats = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    
-    // Fetch all independent dashboard stats concurrently
+
+    const userConversations = await Conversation.find({
+      $or: [{ user1Id: userId }, { user2Id: userId }],
+    })
+      .select('_id')
+      .lean();
+    const convIds = userConversations.map((c) => String(c._id));
+
     const [
       activeCollaborations,
       pendingRequests,
       unreadNotifications,
       openTasks,
-      unreadMessages
+      unreadMessages,
     ] = await Promise.all([
-      prisma.collaborationRoomMember.count({ where: { userId } }),
-      prisma.collaborationRequest.count({ where: { receiverId: userId, status: 'PENDING' } }),
-      prisma.notification.count({ where: { userId, isRead: false } }),
-      prisma.task.count({ where: { assigneeId: userId, status: { not: 'COMPLETED' } } }),
-      prisma.message.count({ where: { conversation: { OR: [{ user1Id: userId }, { user2Id: userId }] }, senderId: { not: userId }, isRead: false } })
+      CollaborationRoomMember.countDocuments({ userId }),
+      CollaborationRequest.countDocuments({ receiverId: userId, status: 'PENDING' }),
+      Notification.countDocuments({ userId, isRead: false }),
+      Task.countDocuments({ assigneeId: userId, status: { $ne: 'COMPLETED' } }),
+      convIds.length > 0
+        ? Message.countDocuments({
+            conversationId: { $in: convIds },
+            senderId: { $ne: userId },
+            isRead: false,
+          })
+        : Promise.resolve(0),
     ]);
 
     res.json({
@@ -24,7 +41,7 @@ export const getDashboardStats = async (req, res, next) => {
       pendingRequests,
       unreadNotifications,
       openTasks,
-      unreadMessages
+      unreadMessages,
     });
   } catch (err) {
     next(err);

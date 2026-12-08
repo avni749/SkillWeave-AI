@@ -1,12 +1,12 @@
-import { PrismaClient } from '@prisma/client';
+import CollaborationRequest from '../models/CollaborationRequest.js';
+import MindMapNode from '../models/MindMapNode.js';
 import { getIo } from '../socket.js';
-
-const prisma = new PrismaClient();
+import { formatDoc, formatDocs } from '../utils/dbHelpers.js';
 
 const checkWorkspaceMembership = async (workspaceId, userId) => {
-  const workspace = await prisma.collaborationRequest.findUnique({
-    where: { id: workspaceId }
-  });
+  const workspace = await CollaborationRequest.findById(workspaceId)
+    .select('senderId receiverId')
+    .lean();
 
   if (!workspace || (workspace.senderId !== userId && workspace.receiverId !== userId)) {
     return false;
@@ -23,22 +23,18 @@ export const getMindMap = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    let nodes = await prisma.mindMapNode.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: 'asc' }
-    });
+    let nodes = await MindMapNode.find({ workspaceId }).sort({ createdAt: 1 }).lean();
 
-    // Create root node if it doesn't exist
     if (nodes.length === 0) {
-      const rootNode = await prisma.mindMapNode.create({
-        data: {
-          workspaceId,
-          title: 'Project Root',
-          type: 'ROOT',
-          createdBy: req.user.id
-        }
+      const rootNode = await MindMapNode.create({
+        workspaceId,
+        title: 'Project Root',
+        type: 'ROOT',
+        createdBy: req.user.id,
       });
-      nodes = [rootNode];
+      nodes = [formatDoc(rootNode)];
+    } else {
+      nodes = formatDocs(nodes);
     }
 
     res.status(200).json({ success: true, data: nodes });
@@ -63,21 +59,20 @@ export const createMindMapNode = async (req, res) => {
     }
 
     if (parentId) {
-      const parentNode = await prisma.mindMapNode.findUnique({ where: { id: parentId } });
+      const parentNode = await MindMapNode.findById(parentId).select('workspaceId').lean();
       if (!parentNode || parentNode.workspaceId !== workspaceId) {
         return res.status(400).json({ success: false, message: 'Invalid parent node' });
       }
     }
 
-    const newNode = await prisma.mindMapNode.create({
-      data: {
-        workspaceId,
-        parentId,
-        title,
-        type,
-        createdBy: req.user.id
-      }
+    const newNodeDoc = await MindMapNode.create({
+      workspaceId,
+      parentId: parentId || null,
+      title,
+      type,
+      createdBy: req.user.id,
     });
+    const newNode = formatDoc(newNodeDoc);
 
     getIo()?.to(`workspace_${workspaceId}`).emit('mindmap_update', { action: 'create', node: newNode });
 
@@ -98,11 +93,11 @@ export const updateMindMapNode = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const node = await prisma.mindMapNode.findUnique({ where: { id: nodeId } });
+    const node = await MindMapNode.findById(nodeId).lean();
     if (!node || node.workspaceId !== workspaceId) {
       return res.status(404).json({ success: false, message: 'Node not found' });
     }
-    
+
     if (node.type === 'ROOT' && type !== 'ROOT') {
       return res.status(400).json({ success: false, message: 'Cannot change ROOT node type' });
     }
@@ -111,33 +106,36 @@ export const updateMindMapNode = async (req, res) => {
       if (parentId === nodeId) {
         return res.status(400).json({ success: false, message: 'Node cannot be its own parent' });
       }
-      
+
       if (parentId !== null) {
-        const parentNode = await prisma.mindMapNode.findUnique({ where: { id: parentId } });
+        const parentNode = await MindMapNode.findById(parentId).lean();
         if (!parentNode || parentNode.workspaceId !== workspaceId) {
           return res.status(400).json({ success: false, message: 'Invalid parent node' });
         }
-        
-        // Prevent circular dependency (naive simple check)
-        // Just checking immediate parent isn't enough for full depth, but we can do a quick check up the tree
+
+        const visited = new Set([nodeId]);
         let currentParent = parentNode;
-        while (currentParent.parentId) {
-          if (currentParent.parentId === nodeId) {
+        while (currentParent && currentParent.parentId) {
+          if (currentParent.parentId === nodeId || visited.has(currentParent.parentId)) {
             return res.status(400).json({ success: false, message: 'Circular dependency detected' });
           }
-          currentParent = await prisma.mindMapNode.findUnique({ where: { id: currentParent.parentId } });
+          visited.add(currentParent.parentId);
+          currentParent = await MindMapNode.findById(currentParent.parentId).lean();
         }
       }
     }
 
-    const updatedNode = await prisma.mindMapNode.update({
-      where: { id: nodeId },
-      data: {
-        ...(title && { title }),
-        ...(type && node.type !== 'ROOT' && { type }),
-        ...(parentId !== undefined && node.type !== 'ROOT' && { parentId })
-      }
-    });
+    const updateFields = {};
+    if (title) updateFields.title = title;
+    if (type && node.type !== 'ROOT') updateFields.type = type;
+    if (parentId !== undefined && node.type !== 'ROOT') updateFields.parentId = parentId;
+
+    const updatedDoc = await MindMapNode.findByIdAndUpdate(
+      nodeId,
+      { $set: updateFields },
+      { returnDocument: 'after' }
+    ).lean();
+    const updatedNode = formatDoc(updatedDoc);
 
     getIo()?.to(`workspace_${workspaceId}`).emit('mindmap_update', { action: 'update', node: updatedNode });
 
@@ -157,11 +155,7 @@ export const deleteMindMapNode = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
-    const node = await prisma.mindMapNode.findUnique({ 
-      where: { id: nodeId },
-      include: { children: true }
-    });
-    
+    const node = await MindMapNode.findById(nodeId).lean();
     if (!node || node.workspaceId !== workspaceId) {
       return res.status(404).json({ success: false, message: 'Node not found' });
     }
@@ -170,11 +164,15 @@ export const deleteMindMapNode = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Cannot delete the ROOT node' });
     }
 
-    if (node.children.length > 0) {
-      return res.status(400).json({ success: false, message: 'Cannot delete a node that has children. Delete or move children first.' });
+    const childrenCount = await MindMapNode.countDocuments({ parentId: nodeId });
+    if (childrenCount > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot delete a node that has children. Delete or move children first.',
+      });
     }
 
-    await prisma.mindMapNode.delete({ where: { id: nodeId } });
+    await MindMapNode.deleteOne({ _id: nodeId });
 
     getIo()?.to(`workspace_${workspaceId}`).emit('mindmap_update', { action: 'delete', nodeId });
 

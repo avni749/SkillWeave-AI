@@ -1,7 +1,31 @@
-import prisma from '../config/prisma.js';
+import User from '../models/User.js';
+import Topic from '../models/Topic.js';
+import UserTopic from '../models/UserTopic.js';
+import Domain from '../models/Domain.js';
+import UserDomain from '../models/UserDomain.js';
+import Skill from '../models/Skill.js';
+import UserSkill from '../models/UserSkill.js';
+import Profile from '../models/Profile.js';
+import CollaborationPreference from '../models/CollaborationPreference.js';
+import CollaborationRequest from '../models/CollaborationRequest.js';
+import Task from '../models/Task.js';
 import { collaborationPreferenceSchema } from '../validators/matchingValidator.js';
 import { generateMatchExplanation } from '../services/aiMatchingService.js';
 import { createNotification } from '../services/notificationService.js';
+import {
+  escapeRegex,
+  formatDoc,
+  loadUserDomainsMap,
+  loadUserSkillsMap,
+  loadUserTopicsMap,
+  loadUsersWithProfilesMap,
+} from '../utils/dbHelpers.js';
+
+const intersectSets = (currentSet, nextIds) => {
+  const nextSet = new Set(nextIds);
+  if (currentSet === null) return nextSet;
+  return new Set([...currentSet].filter((id) => nextSet.has(id)));
+};
 
 export const updatePreferences = async (req, res) => {
   try {
@@ -9,41 +33,57 @@ export const updatePreferences = async (req, res) => {
     const userId = req.user.id;
     const { topics, domains, ...prefData } = data;
 
-    const preference = await prisma.collaborationPreference.upsert({
-      where: { userId },
-      update: prefData,
-      create: { ...prefData, userId }
-    });
-
     if (topics) {
-      await prisma.userTopic.deleteMany({ where: { userId } });
-      for (const t of topics) {
-        const topicRecord = await prisma.topic.findUnique({ where: { name: t } });
-        if (!topicRecord) {
+      const uniqueTopics = [...new Set(topics)];
+      const topicDocs =
+        uniqueTopics.length > 0
+          ? await Topic.find({ name: { $in: uniqueTopics } }).lean()
+          : [];
+      const topicByName = new Map(topicDocs.map((t) => [t.name, String(t._id)]));
+      for (const t of uniqueTopics) {
+        if (!topicByName.has(t)) {
           return res.status(400).json({ success: false, message: `Invalid topic: ${t}` });
         }
-        await prisma.userTopic.create({
-          data: { userId, topicId: topicRecord.id }
-        });
+      }
+      await UserTopic.deleteMany({ userId });
+      if (uniqueTopics.length > 0) {
+        await UserTopic.insertMany(
+          uniqueTopics.map((t) => ({ userId, topicId: topicByName.get(t) }))
+        );
       }
     }
 
     if (domains) {
-      await prisma.userDomain.deleteMany({ where: { userId } });
-      for (const d of domains) {
-        const domainRecord = await prisma.domain.findUnique({ where: { name: d } });
-        if (!domainRecord) {
+      const uniqueDomains = [...new Set(domains)];
+      const domainDocs =
+        uniqueDomains.length > 0
+          ? await Domain.find({ name: { $in: uniqueDomains } }).lean()
+          : [];
+      const domainByName = new Map(domainDocs.map((d) => [d.name, String(d._id)]));
+      for (const d of uniqueDomains) {
+        if (!domainByName.has(d)) {
           return res.status(400).json({ success: false, message: `Invalid domain: ${d}` });
         }
-        await prisma.userDomain.create({
-          data: { userId, domainId: domainRecord.id }
-        });
+      }
+      await UserDomain.deleteMany({ userId });
+      if (uniqueDomains.length > 0) {
+        await UserDomain.insertMany(
+          uniqueDomains.map((d) => ({ userId, domainId: domainByName.get(d) }))
+        );
       }
     }
 
-    res.status(200).json({ success: true, data: preference });
+    const preference = await CollaborationPreference.findOneAndUpdate(
+      { userId },
+      { $set: prefData, $setOnInsert: { userId } },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
+
+    res.status(200).json({ success: true, data: formatDoc(preference) });
   } catch (error) {
-    if (error.name === 'ZodError') return res.status(400).json({ success: false, message: error.errors[0].message });
+    if (error.name === 'ZodError') {
+      return res.status(400).json({ success: false, message: error.errors[0].message });
+    }
     console.error('Update Preferences Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -51,21 +91,20 @@ export const updatePreferences = async (req, res) => {
 
 export const getPreferences = async (req, res) => {
   try {
-    const preference = await prisma.collaborationPreference.findUnique({
-      where: { userId: req.user.id }
-    });
-    
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      include: {
-        userTopics: { include: { topic: true } },
-        userDomains: { include: { domain: true } }
-      }
-    });
+    const userId = req.user.id;
+    const [preference, userTopicsMap, userDomainsMap] = await Promise.all([
+      CollaborationPreference.findOne({ userId }).lean(),
+      loadUserTopicsMap([userId]),
+      loadUserDomainsMap([userId]),
+    ]);
 
-    const data = preference || {};
-    data.topics = user.userTopics.map(ut => ut.topic.name) || [];
-    data.domains = user.userDomains.map(ud => ud.domain.name) || [];
+    const data = preference ? formatDoc(preference) : {};
+    data.topics = (userTopicsMap.get(userId) || [])
+      .filter((ut) => ut.topic)
+      .map((ut) => ut.topic.name);
+    data.domains = (userDomainsMap.get(userId) || [])
+      .filter((ud) => ud.domain)
+      .map((ud) => ud.domain.name);
 
     res.status(200).json({ success: true, data });
   } catch (error) {
@@ -77,147 +116,200 @@ export const getPreferences = async (req, res) => {
 export const getRecommendations = async (req, res) => {
   try {
     const { page = 1, limit = 10, skill, technology, targetRole, interest, topic, domain } = req.query;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const take = parseInt(limit);
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const take = Math.max(1, parseInt(limit, 10) || 10);
+    const skip = (pageNum - 1) * take;
     const currentUserId = req.user.id;
 
-    const currentUser = await prisma.user.findUnique({
-      where: { id: currentUserId },
-      include: {
-        userSkills: { include: { skill: true } },
-        collaborationPreference: true,
-        sentRequests: { select: { receiverId: true } },
-        receivedRequests: { select: { senderId: true } }
-      }
-    });
+    const [currentUserDoc, sentRequests, receivedRequests] = await Promise.all([
+      User.findById(currentUserId).select('_id').lean(),
+      CollaborationRequest.find({ senderId: currentUserId }).select('receiverId').lean(),
+      CollaborationRequest.find({ receiverId: currentUserId }).select('senderId').lean(),
+    ]);
 
-    if (!currentUser) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!currentUserDoc) return res.status(404).json({ success: false, message: 'User not found' });
 
-    // Exclude self and users already interacted with
-    const excludeUserIds = [
+    const excludeUserIds = new Set([
       currentUserId,
-      ...currentUser.sentRequests.map(r => r.receiverId),
-      ...currentUser.receivedRequests.map(r => r.senderId)
-    ];
+      ...sentRequests.map((r) => r.receiverId),
+      ...receivedRequests.map((r) => r.senderId),
+    ]);
 
-    const whereClause = {
-      id: { notIn: excludeUserIds }
-    };
+    let candidateUserIds = null;
 
-    if (skill) whereClause.userSkills = { some: { skill: { name: { contains: skill, mode: 'insensitive' } } } };
-    if (targetRole) whereClause.profile = { targetRole: { contains: targetRole, mode: 'insensitive' } };
-    
-    if (technology || interest || topic || domain) {
-      whereClause.collaborationPreference = {};
-      if (technology) whereClause.collaborationPreference.preferredTechs = { has: technology };
-      if (interest) whereClause.collaborationPreference.projectInterests = { has: interest };
+    if (skill) {
+      const matchedSkills = await Skill.find({
+        name: { $regex: escapeRegex(skill), $options: 'i' },
+      })
+        .select('_id')
+        .lean();
+      const skillIds = matchedSkills.map((s) => String(s._id));
+      const userSkills =
+        skillIds.length > 0
+          ? await UserSkill.find({ skillId: { $in: skillIds } }).select('userId').lean()
+          : [];
+      candidateUserIds = intersectSets(candidateUserIds, userSkills.map((us) => us.userId));
     }
-    
-    if (topic) whereClause.userTopics = { some: { topic: { name: { contains: topic, mode: 'insensitive' } } } };
-    if (domain) whereClause.userDomains = { some: { domain: { name: { contains: domain, mode: 'insensitive' } } } };
 
-    // Fetch pool of potential matches
-    const allEligibleMatches = await prisma.user.findMany({
-      where: whereClause,
-      include: {
-        profile: { select: { bio: true, targetRole: true, profilePicture: true } },
-        userSkills: { include: { skill: true } },
-        userTopics: { include: { topic: true } },
-        userDomains: { include: { domain: true } },
-        collaborationPreference: true
-      }
-    });
+    if (targetRole) {
+      const profiles = await Profile.find({
+        targetRole: { $regex: escapeRegex(targetRole), $options: 'i' },
+      })
+        .select('userId')
+        .lean();
+      candidateUserIds = intersectSets(candidateUserIds, profiles.map((p) => p.userId));
+    }
 
-    const currentUserFull = await prisma.user.findUnique({
-      where: { id: currentUserId },
-      include: {
-        userSkills: { include: { skill: true } },
-        userTopics: { include: { topic: true } },
-        userDomains: { include: { domain: true } },
-        collaborationPreference: true
-      }
-    });
+    if (technology || interest) {
+      const prefQuery = {};
+      if (technology) prefQuery.preferredTechs = technology;
+      if (interest) prefQuery.projectInterests = interest;
+      const prefs = await CollaborationPreference.find(prefQuery).select('userId').lean();
+      candidateUserIds = intersectSets(candidateUserIds, prefs.map((p) => p.userId));
+    }
 
-    // Ranking algorithm based on overlap and complementary skills
-    const mySkills = currentUserFull.userSkills.map(us => us.skill.name.toLowerCase());
-    const myLookingFor = currentUserFull.collaborationPreference?.lookingForSkills.map(s => s.toLowerCase()) || [];
-    const myInterests = currentUserFull.collaborationPreference?.projectInterests.map(i => i.toLowerCase()) || [];
-    const myTopics = currentUserFull.userTopics.map(ut => ut.topic.name.toLowerCase());
-    const myDomains = currentUserFull.userDomains.map(ud => ud.domain.name.toLowerCase());
+    if (topic) {
+      const matchedTopics = await Topic.find({
+        name: { $regex: escapeRegex(topic), $options: 'i' },
+      })
+        .select('_id')
+        .lean();
+      const topicIds = matchedTopics.map((t) => String(t._id));
+      const userTopics =
+        topicIds.length > 0
+          ? await UserTopic.find({ topicId: { $in: topicIds } }).select('userId').lean()
+          : [];
+      candidateUserIds = intersectSets(candidateUserIds, userTopics.map((ut) => ut.userId));
+    }
 
-    const scoredMatches = allEligibleMatches.map(match => {
+    if (domain) {
+      const matchedDomains = await Domain.find({
+        name: { $regex: escapeRegex(domain), $options: 'i' },
+      })
+        .select('_id')
+        .lean();
+      const domainIds = matchedDomains.map((d) => String(d._id));
+      const userDomains =
+        domainIds.length > 0
+          ? await UserDomain.find({ domainId: { $in: domainIds } }).select('userId').lean()
+          : [];
+      candidateUserIds = intersectSets(candidateUserIds, userDomains.map((ud) => ud.userId));
+    }
+
+    const userFilter =
+      candidateUserIds !== null
+        ? { _id: { $in: [...candidateUserIds].filter((id) => !excludeUserIds.has(id)) } }
+        : { _id: { $nin: [...excludeUserIds] } };
+
+    const eligibleUserDocs = await User.find(userFilter).select('name').lean();
+    const eligibleIds = eligibleUserDocs.map((u) => String(u._id));
+    const allUserIds = [currentUserId, ...eligibleIds];
+
+    const [usersMap, skillsMap, topicsMap, domainsMap, prefsDocs] = await Promise.all([
+      loadUsersWithProfilesMap(eligibleIds, {
+        userFields: 'name',
+        profileFields: 'userId bio targetRole profilePicture',
+      }),
+      loadUserSkillsMap(allUserIds),
+      loadUserTopicsMap(allUserIds),
+      loadUserDomainsMap(allUserIds),
+      CollaborationPreference.find({ userId: { $in: allUserIds } }).lean(),
+    ]);
+
+    const prefMap = new Map(prefsDocs.map((p) => [p.userId, formatDoc(p)]));
+
+    const myUserSkills = (skillsMap.get(currentUserId) || []).filter((us) => us.skill);
+    const myUserTopics = (topicsMap.get(currentUserId) || []).filter((ut) => ut.topic);
+    const myUserDomains = (domainsMap.get(currentUserId) || []).filter((ud) => ud.domain);
+    const myPref = prefMap.get(currentUserId);
+
+    const mySkills = myUserSkills.map((us) => us.skill.name.toLowerCase());
+    const myLookingFor = (myPref?.lookingForSkills || []).map((s) => s.toLowerCase());
+    const myInterests = (myPref?.projectInterests || []).map((i) => i.toLowerCase());
+    const myTopics = myUserTopics.map((ut) => ut.topic.name.toLowerCase());
+    const myDomains = myUserDomains.map((ud) => ud.domain.name.toLowerCase());
+
+    const scoredMatches = eligibleIds.map((matchId) => {
+      const matchUser = usersMap.get(matchId);
+      const matchUserSkills = (skillsMap.get(matchId) || []).filter((us) => us.skill);
+      const matchUserTopics = (topicsMap.get(matchId) || []).filter((ut) => ut.topic);
+      const matchUserDomains = (domainsMap.get(matchId) || []).filter((ud) => ud.domain);
+      const matchPref = prefMap.get(matchId);
+
       let score = 0;
-      const matchSkills = match.userSkills.map(us => us.skill.name.toLowerCase());
-      const matchLookingFor = match.collaborationPreference?.lookingForSkills.map(s => s.toLowerCase()) || [];
-      const matchInterests = match.collaborationPreference?.projectInterests.map(i => i.toLowerCase()) || [];
-      const matchTopics = match.userTopics.map(ut => ut.topic.name.toLowerCase());
-      const matchDomains = match.userDomains.map(ud => ud.domain.name.toLowerCase());
+      const matchSkills = matchUserSkills.map((us) => us.skill.name.toLowerCase());
+      const matchLookingFor = (matchPref?.lookingForSkills || []).map((s) => s.toLowerCase());
+      const matchInterests = (matchPref?.projectInterests || []).map((i) => i.toLowerCase());
+      const matchTopics = matchUserTopics.map((ut) => ut.topic.name.toLowerCase());
+      const matchDomains = matchUserDomains.map((ud) => ud.domain.name.toLowerCase());
 
-      // Complementary: I have what they want
-      const complementaryForThem = matchLookingFor.filter(s => mySkills.includes(s));
+      const complementaryForThem = matchLookingFor.filter((s) => mySkills.includes(s));
       score += complementaryForThem.length * 2;
-      
-      // Complementary: They have what I want
-      const complementaryForMe = matchSkills.filter(s => myLookingFor.includes(s));
+
+      const complementaryForMe = matchSkills.filter((s) => myLookingFor.includes(s));
       score += complementaryForMe.length * 2;
-      
-      // Overlap: Shared project interests
-      const sharedInterests = matchInterests.filter(i => myInterests.includes(i));
+
+      const sharedInterests = matchInterests.filter((i) => myInterests.includes(i));
       score += sharedInterests.length;
-      
-      // Overlap: Shared skills (minor bonus)
-      const sharedSkills = matchSkills.filter(s => mySkills.includes(s));
+
+      const sharedSkills = matchSkills.filter((s) => mySkills.includes(s));
       score += sharedSkills.length * 0.5;
 
-      // Overlap: Shared Topics
-      const sharedTopics = matchTopics.filter(t => myTopics.includes(t));
+      const sharedTopics = matchTopics.filter((t) => myTopics.includes(t));
       score += sharedTopics.length * 1.5;
 
-      // Overlap: Shared Domains
-      const sharedDomains = matchDomains.filter(d => myDomains.includes(d));
+      const sharedDomains = matchDomains.filter((d) => myDomains.includes(d));
       score += sharedDomains.length * 1.5;
 
-      // We attach the calculated shared criteria to send to frontend natively
       const matchData = {
-        sharedSkills: currentUserFull.userSkills.filter(us => sharedSkills.includes(us.skill.name.toLowerCase())).map(us => us.skill.name),
-        sharedTopics: currentUserFull.userTopics.filter(ut => sharedTopics.includes(ut.topic.name.toLowerCase())).map(ut => ut.topic.name),
-        sharedDomains: currentUserFull.userDomains.filter(ud => sharedDomains.includes(ud.domain.name.toLowerCase())).map(ud => ud.domain.name),
-        complementarySkills: match.userSkills.filter(us => complementaryForMe.includes(us.skill.name.toLowerCase())).map(us => us.skill.name)
+        sharedSkills: myUserSkills
+          .filter((us) => sharedSkills.includes(us.skill.name.toLowerCase()))
+          .map((us) => us.skill.name),
+        sharedTopics: myUserTopics
+          .filter((ut) => sharedTopics.includes(ut.topic.name.toLowerCase()))
+          .map((ut) => ut.topic.name),
+        sharedDomains: myUserDomains
+          .filter((ud) => sharedDomains.includes(ud.domain.name.toLowerCase()))
+          .map((ud) => ud.domain.name),
+        complementarySkills: matchUserSkills
+          .filter((us) => complementaryForMe.includes(us.skill.name.toLowerCase()))
+          .map((us) => us.skill.name),
       };
 
-      return { ...match, score, matchData };
+      return {
+        id: matchId,
+        name: matchUser?.name,
+        profile: matchUser?.profile || null,
+        skills: matchUserSkills.map((us) => us.skill.name),
+        score,
+        matchData,
+      };
     });
 
-    // Sort by score descending
     scoredMatches.sort((a, b) => b.score - a.score);
 
-    // Apply pagination
     const paginatedMatches = scoredMatches.slice(skip, skip + take);
-
-    // Generate explanations concurrently, but limit it and track if AI fails
-    const recommendations = paginatedMatches.map(matchedUser => ({
+    const recommendations = paginatedMatches.map((matchedUser) => ({
       id: matchedUser.id,
       name: matchedUser.name,
       profile: matchedUser.profile,
-      skills: matchedUser.userSkills.map(us => us.skill.name),
+      skills: matchedUser.skills,
       matchScore: matchedUser.score,
-      matchData: matchedUser.matchData
+      matchData: matchedUser.matchData,
     }));
-    let aiAvailable = true;
 
     res.status(200).json({
       success: true,
       data: recommendations,
-      aiAvailable,
-      page: parseInt(page),
-      totalPages: Math.ceil(scoredMatches.length / take)
+      aiAvailable: true,
+      page: pageNum,
+      totalPages: Math.ceil(scoredMatches.length / take),
     });
   } catch (error) {
     console.error('Recommendations Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
-
 
 export const getMatchExplanation = async (req, res) => {
   try {
@@ -226,38 +318,56 @@ export const getMatchExplanation = async (req, res) => {
 
     if (!matchedUserId) return res.status(400).json({ success: false, message: 'Missing user id' });
 
-    const [currentUserFull, matchedUser] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: currentUserId },
-        include: {
-          userSkills: { include: { skill: true } },
-          collaborationPreference: true,
-          userTopics: { include: { topic: true } },
-          userDomains: { include: { domain: true } }
-        }
-      }),
-      prisma.user.findUnique({
-        where: { id: matchedUserId },
-        include: {
-          userSkills: { include: { skill: true } },
-          collaborationPreference: true,
-          userTopics: { include: { topic: true } },
-          userDomains: { include: { domain: true } },
-          profile: true
-        }
-      })
+    const bothIds = [currentUserId, matchedUserId];
+    const [users, skillsMap, topicsMap, domainsMap, prefsDocs, matchedProfile] = await Promise.all([
+      User.find({ _id: { $in: bothIds } }).select('name').lean(),
+      loadUserSkillsMap(bothIds),
+      loadUserTopicsMap(bothIds),
+      loadUserDomainsMap(bothIds),
+      CollaborationPreference.find({ userId: { $in: bothIds } }).lean(),
+      Profile.findOne({ userId: matchedUserId }).lean(),
     ]);
 
-    if (!currentUserFull || !matchedUser) return res.status(404).json({ success: false, message: 'User not found' });
+    const userById = new Map(users.map((u) => [String(u._id), formatDoc(u)]));
+    const currentUserDoc = userById.get(currentUserId);
+    const matchedUserDoc = userById.get(matchedUserId);
+
+    if (!currentUserDoc || !matchedUserDoc) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const prefByUser = new Map(prefsDocs.map((p) => [p.userId, formatDoc(p)]));
+
+    const currentUserFull = {
+      ...currentUserDoc,
+      userSkills: (skillsMap.get(currentUserId) || []).filter((us) => us.skill),
+      userTopics: (topicsMap.get(currentUserId) || []).filter((ut) => ut.topic),
+      userDomains: (domainsMap.get(currentUserId) || []).filter((ud) => ud.domain),
+      collaborationPreference: prefByUser.get(currentUserId) || null,
+    };
+
+    const matchedUser = {
+      ...matchedUserDoc,
+      userSkills: (skillsMap.get(matchedUserId) || []).filter((us) => us.skill),
+      userTopics: (topicsMap.get(matchedUserId) || []).filter((ut) => ut.topic),
+      userDomains: (domainsMap.get(matchedUserId) || []).filter((ud) => ud.domain),
+      collaborationPreference: prefByUser.get(matchedUserId) || null,
+      profile: matchedProfile ? formatDoc(matchedProfile) : null,
+    };
 
     const { text: explanation, success } = await generateMatchExplanation(currentUserFull, matchedUser);
-    
+
     res.status(200).json({ success, explanation });
   } catch (err) {
     console.error('Explanation Error:', err);
-    res.status(500).json({ success: false, explanation: 'These developers share complementary technical skills or project interests that align for potential collaboration.' });
+    res.status(500).json({
+      success: false,
+      explanation:
+        'These developers share complementary technical skills or project interests that align for potential collaboration.',
+    });
   }
 };
+
 export const sendRequest = async (req, res) => {
   try {
     const { receiverId } = req.params;
@@ -265,32 +375,29 @@ export const sendRequest = async (req, res) => {
 
     if (senderId === receiverId) return res.status(400).json({ success: false, message: 'Cannot request yourself' });
 
-    const existing = await prisma.collaborationRequest.findUnique({
-      where: { senderId_receiverId: { senderId, receiverId } }
-    });
+    const [existing, reverseExisting] = await Promise.all([
+      CollaborationRequest.findOne({ senderId, receiverId }).select('_id').lean(),
+      CollaborationRequest.findOne({ senderId: receiverId, receiverId: senderId }).select('_id').lean(),
+    ]);
 
     if (existing) return res.status(400).json({ success: false, message: 'Request already sent' });
-
-    const reverseExisting = await prisma.collaborationRequest.findUnique({
-      where: { senderId_receiverId: { senderId: receiverId, receiverId: senderId } }
-    });
-
     if (reverseExisting) return res.status(400).json({ success: false, message: 'User already requested you' });
 
-    const request = await prisma.collaborationRequest.create({
-      data: { senderId, receiverId }
-    });
+    const request = await CollaborationRequest.create({ senderId, receiverId });
 
     await createNotification({
       userId: receiverId,
       type: 'COLLABORATION_REQUEST',
       title: 'New Collaboration Request',
       message: `${req.user.name || 'Someone'} sent you a collaboration request.`,
-      link: '/matching'
+      link: '/matching',
     });
 
-    res.status(201).json({ success: true, data: request });
+    res.status(201).json({ success: true, data: formatDoc(request) });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'Request already sent' });
+    }
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -298,26 +405,27 @@ export const sendRequest = async (req, res) => {
 export const acceptRequest = async (req, res) => {
   try {
     const { requestId } = req.params;
-    
-    const request = await prisma.collaborationRequest.findUnique({ where: { id: requestId } });
+
+    const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
 
-    const updated = await prisma.collaborationRequest.update({
-      where: { id: requestId },
-      data: { status: 'ACCEPTED' }
-    });
+    const updated = await CollaborationRequest.findByIdAndUpdate(
+      requestId,
+      { $set: { status: 'ACCEPTED' } },
+      { returnDocument: 'after' }
+    ).lean();
 
     await createNotification({
       userId: request.senderId,
       type: 'COLLABORATION_ACCEPTED',
       title: 'Collaboration Accepted',
       message: `${req.user.name || 'Someone'} accepted your collaboration request.`,
-      link: `/collaborations/${requestId}`
+      link: `/collaborations/${requestId}`,
     });
 
-    res.status(200).json({ success: true, data: updated });
-  } catch (error) {
+    res.status(200).json({ success: true, data: formatDoc(updated) });
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -325,67 +433,95 @@ export const acceptRequest = async (req, res) => {
 export const rejectRequest = async (req, res) => {
   try {
     const { requestId } = req.params;
-    
-    const request = await prisma.collaborationRequest.findUnique({ where: { id: requestId } });
+
+    const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
 
-    const updated = await prisma.collaborationRequest.update({
-      where: { id: requestId },
-      data: { status: 'REJECTED' }
-    });
+    const updated = await CollaborationRequest.findByIdAndUpdate(
+      requestId,
+      { $set: { status: 'REJECTED' } },
+      { returnDocument: 'after' }
+    ).lean();
 
-    res.status(200).json({ success: true, data: updated });
-  } catch (error) {
+    res.status(200).json({ success: true, data: formatDoc(updated) });
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 
 export const getIncomingRequests = async (req, res) => {
   try {
-    const requests = await prisma.collaborationRequest.findMany({
-      where: { receiverId: req.user.id, status: 'PENDING' },
-      include: {
-        sender: { select: { id: true, name: true, profile: { select: { targetRole: true, profilePicture: true } } } }
-      }
+    const requestDocs = await CollaborationRequest.find({
+      receiverId: req.user.id,
+      status: 'PENDING',
+    }).lean();
+
+    const senderMap = await loadUsersWithProfilesMap(
+      requestDocs.map((r) => r.senderId),
+      { userFields: 'name', profileFields: 'userId targetRole profilePicture' }
+    );
+
+    const requests = requestDocs.map((doc) => {
+      const item = formatDoc(doc);
+      item.sender = senderMap.get(item.senderId) || null;
+      return item;
     });
+
     res.status(200).json({ success: true, data: requests });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 
 export const getOutgoingRequests = async (req, res) => {
   try {
-    const requests = await prisma.collaborationRequest.findMany({
-      where: { senderId: req.user.id },
-      include: {
-        receiver: { select: { id: true, name: true, profile: { select: { targetRole: true, profilePicture: true } } } }
-      }
+    const requestDocs = await CollaborationRequest.find({
+      senderId: req.user.id,
+    }).lean();
+
+    const receiverMap = await loadUsersWithProfilesMap(
+      requestDocs.map((r) => r.receiverId),
+      { userFields: 'name', profileFields: 'userId targetRole profilePicture' }
+    );
+
+    const requests = requestDocs.map((doc) => {
+      const item = formatDoc(doc);
+      item.receiver = receiverMap.get(item.receiverId) || null;
+      return item;
     });
+
     res.status(200).json({ success: true, data: requests });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 
 export const getAcceptedRequests = async (req, res) => {
   try {
-    const requests = await prisma.collaborationRequest.findMany({
-      where: {
-        status: 'ACCEPTED',
-        OR: [
-          { senderId: req.user.id },
-          { receiverId: req.user.id }
-        ]
-      },
-      include: {
-        sender: { select: { id: true, name: true, email: true, profile: { select: { targetRole: true, profilePicture: true } } } },
-        receiver: { select: { id: true, name: true, email: true, profile: { select: { targetRole: true, profilePicture: true } } } }
-      }
+    const requestDocs = await CollaborationRequest.find({
+      status: 'ACCEPTED',
+      $or: [{ senderId: req.user.id }, { receiverId: req.user.id }],
+    }).lean();
+
+    const userIds = [];
+    for (const r of requestDocs) {
+      userIds.push(r.senderId, r.receiverId);
+    }
+    const usersMap = await loadUsersWithProfilesMap(userIds, {
+      userFields: 'name email',
+      profileFields: 'userId targetRole profilePicture',
     });
+
+    const requests = requestDocs.map((doc) => {
+      const item = formatDoc(doc);
+      item.sender = usersMap.get(item.senderId) || null;
+      item.receiver = usersMap.get(item.receiverId) || null;
+      return item;
+    });
+
     res.status(200).json({ success: true, data: requests });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -393,22 +529,34 @@ export const getAcceptedRequests = async (req, res) => {
 export const getWorkspace = async (req, res) => {
   try {
     const { id } = req.params;
-    const workspace = await prisma.collaborationRequest.findUnique({
-      where: { id },
-      include: {
-        sender: { select: { id: true, name: true, profile: { select: { targetRole: true, profilePicture: true } }, userSkills: { include: { skill: true } } } },
-        receiver: { select: { id: true, name: true, profile: { select: { targetRole: true, profilePicture: true } }, userSkills: { include: { skill: true } } } }, tasks: { select: { id: true, status: true } }
-      }
-    });
-    
-    if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
-    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Collaboration not accepted' });
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
+    const workspaceDoc = await CollaborationRequest.findById(id).lean();
+
+    if (!workspaceDoc) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (workspaceDoc.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Collaboration not accepted' });
+    if (workspaceDoc.senderId !== req.user.id && workspaceDoc.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
+    const memberIds = [workspaceDoc.senderId, workspaceDoc.receiverId];
+    const [usersMap, skillsMap, taskDocs] = await Promise.all([
+      loadUsersWithProfilesMap(memberIds, {
+        userFields: 'name',
+        profileFields: 'userId targetRole profilePicture',
+      }),
+      loadUserSkillsMap(memberIds),
+      Task.find({ workspaceId: id }).select('status').lean(),
+    ]);
+
+    const workspace = formatDoc(workspaceDoc);
+    const attachSkills = (u) =>
+      u ? { ...u, userSkills: skillsMap.get(u.id) || [] } : null;
+
+    workspace.sender = attachSkills(usersMap.get(workspace.senderId));
+    workspace.receiver = attachSkills(usersMap.get(workspace.receiverId));
+    workspace.tasks = taskDocs.map((t) => ({ id: String(t._id), status: t.status }));
+
     res.status(200).json({ success: true, data: workspace });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
