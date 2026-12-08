@@ -7,12 +7,12 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "db:push": "npx prisma db push",
-    "db:studio": "npx prisma studio"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test:e2e": "node test_e2e_api.js",
+    "test:integration": "node test_mongo_integration.js"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
-    "@prisma/client": "^5.0.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -20,18 +20,18 @@
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
     "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.11.4",
     "morgan": "^1.10.0",
     "node-cache": "^5.1.2",
     "socket.io": "^4.8.4",
+    "swagger-jsdoc": "^6.3.0",
     "zod": "^3.22.4"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
     "jest": "^30.5.2",
     "nodemon": "^3.0.1",
-    "prisma": "^5.0.0",
     "supertest": "^7.3.0",
-    "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "yamljs": "^0.3.0"
   }
