@@ -78,83 +78,129 @@ const Dashboard = () => {
   };
 
   const progress = calculateProgress();
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <div className="flex flex-col gap-8 pb-12 pt-4">
-      
-      {/* Hero */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 px-2">
-        <div className="relative z-10">
-          <h1 className="text-4xl font-semibold text-[var(--color-text-main)] mb-2 tracking-tight leading-tight">Good morning, {user?.name?.split(' ')[0]} <span className="inline-block hover:animate-bounce">🌿</span></h1>
-          <p className="text-[var(--color-text-muted)] text-base">Here's what's happening today.</p>
+    <div className="flex flex-col gap-8 pb-10">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="font-mono text-xs font-medium text-[var(--color-primary-500)] uppercase tracking-wider mb-1.5">
+            Developer Overview
+          </p>
+          <h1 className="text-3xl sm:text-4xl font-bold text-[var(--color-text-main)] tracking-tight leading-tight">
+            {greeting}, {user?.name?.split(' ')[0] || 'Developer'}
+          </h1>
+          <p className="text-[var(--color-text-muted)] text-sm sm:text-base mt-1">
+            Track your active rooms, skill matches, and unread conversations.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            to="/ai-analyzer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] hover:bg-[var(--color-card-hover)] text-sm font-medium text-[var(--color-text-main)] transition-colors"
+          >
+            Analyze Profile
+          </Link>
+          <Link
+            to="/collaborators"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white text-sm font-semibold transition-colors"
+          >
+            Find Collaborators <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] p-6 shadow-[0_4px_20px_rgba(20,40,35,0.02)] relative overflow-hidden group">
-          <div className="absolute inset-0 bg-[var(--color-info-bg)] opacity-30"></div>
-          <div className="relative z-10">
-            <div className="w-10 h-10 rounded-full bg-[var(--color-info)]/10 flex items-center justify-center mb-4 border border-[var(--color-info)]/20">
-              <Users className="w-5 h-5 text-[var(--color-info)]" />
-            </div>
-            <p className="text-[var(--color-text-muted)] text-sm font-medium mb-1">Collaboration Requests</p>
-            <div className="flex items-end justify-between">
-              <h2 className="text-3xl font-semibold text-[var(--color-text-main)]">{statsLoading ? "-" : stats.pendingRequests}</h2>
-              <Link to="/collaborations" className="text-[var(--color-info)] hover:bg-[var(--color-info)]/10 p-1.5 rounded-full transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          to="/collaborators"
+          className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] p-5 hover:border-[var(--color-primary-500)]/50 transition-colors group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs text-[var(--color-text-muted)] uppercase tracking-wider">
+              Requests
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--color-info-bg)] flex items-center justify-center">
+              <Users className="w-4 h-4 text-[var(--color-info)]" />
             </div>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-3xl font-bold text-[var(--color-text-main)]">
+              {statsLoading ? '–' : stats.pendingRequests}
+            </h2>
+            <span className="text-xs font-medium text-[var(--color-text-muted)] group-hover:text-[var(--color-primary-500)] flex items-center gap-1 transition-colors">
+              Review <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </Link>
 
-        <div className="bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] p-6 shadow-[0_4px_20px_rgba(20,40,35,0.02)] relative overflow-hidden group">
-          <div className="absolute inset-0 bg-[var(--color-success-bg)] opacity-30"></div>
-          <div className="relative z-10">
-            <div className="w-10 h-10 rounded-full bg-[var(--color-success)]/10 flex items-center justify-center mb-4 border border-[var(--color-success)]/20">
-              <FolderSync className="w-5 h-5 text-[var(--color-success)]" />
-            </div>
-            <p className="text-[var(--color-text-muted)] text-sm font-medium mb-1">Active Rooms</p>
-            <div className="flex items-end justify-between">
-              <h2 className="text-3xl font-semibold text-[var(--color-text-main)]">{statsLoading ? "-" : stats.activeCollaborations}</h2>
-              <Link to="/collaborations" className="text-[var(--color-success)] hover:bg-[var(--color-success)]/10 p-1.5 rounded-full transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+        <Link
+          to="/collaborations"
+          className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] p-5 hover:border-[var(--color-primary-500)]/50 transition-colors group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs text-[var(--color-text-muted)] uppercase tracking-wider">
+              Active Rooms
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--color-success-bg)] flex items-center justify-center">
+              <FolderSync className="w-4 h-4 text-[var(--color-success)]" />
             </div>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-3xl font-bold text-[var(--color-text-main)]">
+              {statsLoading ? '–' : stats.activeCollaborations}
+            </h2>
+            <span className="text-xs font-medium text-[var(--color-text-muted)] group-hover:text-[var(--color-primary-500)] flex items-center gap-1 transition-colors">
+              Open <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </Link>
 
-        <div className="bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] p-6 shadow-[0_4px_20px_rgba(20,40,35,0.02)] relative overflow-hidden group">
-          <div className="absolute inset-0 bg-[var(--color-warning-bg)] opacity-30"></div>
-          <div className="relative z-10">
-            <div className="w-10 h-10 rounded-full bg-[var(--color-warning)]/10 flex items-center justify-center mb-4 border border-[var(--color-warning)]/20">
-              <CheckSquare className="w-5 h-5 text-[var(--color-warning)]" />
-            </div>
-            <p className="text-[var(--color-text-muted)] text-sm font-medium mb-1">Open Tasks</p>
-            <div className="flex items-end justify-between">
-              <h2 className="text-3xl font-semibold text-[var(--color-text-main)]">{statsLoading ? "-" : stats.openTasks}</h2>
-              <Link to="/collaborations" className="text-[var(--color-warning)] hover:bg-[var(--color-warning)]/10 p-1.5 rounded-full transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+        <Link
+          to="/collaborations"
+          className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] p-5 hover:border-[var(--color-primary-500)]/50 transition-colors group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs text-[var(--color-text-muted)] uppercase tracking-wider">
+              Open Tasks
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--color-warning-bg)] flex items-center justify-center">
+              <CheckSquare className="w-4 h-4 text-[var(--color-warning)]" />
             </div>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-3xl font-bold text-[var(--color-text-main)]">
+              {statsLoading ? '–' : stats.openTasks}
+            </h2>
+            <span className="text-xs font-medium text-[var(--color-text-muted)] group-hover:text-[var(--color-primary-500)] flex items-center gap-1 transition-colors">
+              Board <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </Link>
 
-        <div className="bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] p-6 shadow-[0_4px_20px_rgba(20,40,35,0.02)] relative overflow-hidden group">
-          <div className="absolute inset-0 bg-[var(--color-error-bg)] opacity-30"></div>
-          <div className="relative z-10">
-            <div className="w-10 h-10 rounded-full bg-[var(--color-error)]/10 flex items-center justify-center mb-4 border border-[var(--color-error)]/20">
-              <MessageSquare className="w-5 h-5 text-[var(--color-error)]" />
-            </div>
-            <p className="text-[var(--color-text-muted)] text-sm font-medium mb-1">Unread Messages</p>
-            <div className="flex items-end justify-between">
-              <h2 className="text-3xl font-semibold text-[var(--color-text-main)]">{statsLoading ? "-" : stats.unreadMessages}</h2>
-              <Link to="/messages" className="text-[var(--color-error)] hover:bg-[var(--color-error)]/10 p-1.5 rounded-full transition-colors">
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+        <Link
+          to="/messages"
+          className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] p-5 hover:border-[var(--color-primary-500)]/50 transition-colors group"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs text-[var(--color-text-muted)] uppercase tracking-wider">
+              Unread Chats
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--color-error-bg)] flex items-center justify-center">
+              <MessageSquare className="w-4 h-4 text-[var(--color-error)]" />
             </div>
           </div>
-        </div>
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-display text-3xl font-bold text-[var(--color-text-main)]">
+              {statsLoading ? '–' : stats.unreadMessages}
+            </h2>
+            <span className="text-xs font-medium text-[var(--color-text-muted)] group-hover:text-[var(--color-primary-500)] flex items-center gap-1 transition-colors">
+              Inbox <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -190,7 +236,8 @@ const Dashboard = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex justify-between items-start mb-2">
                           <Link to={`/collaborations/${collab.id}`} className="font-semibold text-lg text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] truncate">
-                            {collab.projectIdea.substring(0, 60)}{collab.projectIdea.length > 60 ? '...' : ''}
+                            {(collab.projectIdea || collab.name || 'Collaboration Room').substring(0, 60)}
+                            {(collab.projectIdea || collab.name || '').length > 60 ? '...' : ''}
                           </Link>
                         </div>
                         
@@ -288,7 +335,7 @@ const Dashboard = () => {
                         </div>
                       )}
 
-                      <div className="bg-[var(--color-card-hover)] p-4 rounded-xl border border-[var(--color-border)]/50 relative">
+                      <div className="bg-[var(--color-base)] p-4 rounded-xl relative">
                         <div className="text-[10px] font-semibold text-[var(--color-text-muted)] mb-1 uppercase tracking-wider">Why you match</div>
                         <p className="text-sm text-[var(--color-text-main)]">"{rec.explanation || 'These developers share complementary technical skills or project interests that align for potential collaboration.'}"</p>
                       </div>

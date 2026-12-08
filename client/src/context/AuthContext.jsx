@@ -17,9 +17,12 @@ export const AuthProvider = ({ children }) => {
       const { data } = await api.get('/auth/me');
       setUser(data.user);
     } catch (error) {
-      console.error('Error loading user:', error);
+      if (error.response?.status !== 401) {
+        console.error('Error loading user:', error);
+      }
       setUser(null);
       localStorage.removeItem('accessToken');
+      delete api.defaults.headers.common['Authorization'];
     } finally {
       setLoading(false);
     }
@@ -32,6 +35,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('accessToken', data.accessToken);
+    api.defaults.headers.common['Authorization'] = `Bearer ${data.accessToken}`;
     setUser(data.user);
     return data;
   };
@@ -49,6 +53,7 @@ export const AuthProvider = ({ children }) => {
       console.error('Logout error', error);
     } finally {
       localStorage.removeItem('accessToken');
+      delete api.defaults.headers.common['Authorization'];
       setUser(null);
     }
   };

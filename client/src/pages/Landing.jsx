@@ -1,326 +1,429 @@
-import { useEffect } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import { 
-  ArrowRight, Users, Code2, FolderSync, 
-  MessageSquare, CheckSquare, Sparkles, Star, Target
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  Users,
+  Code2,
+  FolderSync,
+  MessageSquare,
+  CheckSquare,
+  Sparkles,
+  Target,
+  GitBranch,
+  Terminal,
+  CheckCircle2,
 } from 'lucide-react';
-import Navbar from '../components/Navbar';
 
 const Landing = () => {
-  const { user, loading } = useAuth();
-
-  useEffect(() => {
-    // Force dark mode on landing page to ensure Emerald Dark theme shows correctly
-    document.documentElement.classList.add('dark');
-    return () => {
-      // Clean up if needed (though AppLayout handles its own state)
-    };
-  }, []);
-
-  if (loading) return null;
-  if (user) return <Navigate to="/dashboard" replace />;
-
   return (
-    <div className="bg-[var(--color-base)] text-[var(--color-text-main)] min-h-screen font-sans overflow-x-hidden selection:bg-[var(--color-primary-500)] selection:text-[#061416]">
-      
-      {/* Background Abstract Pattern */}
-      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none opacity-20">
-        <svg className="absolute w-[150%] max-w-[2000px] h-auto top-[-10%] left-[-20%] stroke-[var(--color-primary-500)]/20" viewBox="0 0 1000 600" fill="none">
-          <path d="M0 300C200 300 300 100 500 100C700 100 800 500 1000 500" strokeWidth="2" strokeLinecap="round" />
-          <path d="M0 400C250 400 350 200 600 200C850 200 900 450 1000 450" strokeWidth="1.5" strokeLinecap="round" />
-          <path d="M0 200C150 200 250 50 400 50C550 50 700 350 1000 350" strokeWidth="1" strokeLinecap="round" />
-        </svg>
-      </div>
+    <div className="bg-[var(--color-base)] text-[var(--color-text-main)] min-h-screen font-sans overflow-x-hidden selection:bg-[var(--color-primary-500)] selection:text-white">
+      {/* Subtle architectural grid backdrop */}
+      <div
+        className="fixed inset-0 z-0 pointer-events-none opacity-[0.35] dark:opacity-[0.18]"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 1px 1px, var(--color-border) 1px, transparent 0)',
+          backgroundSize: '28px 28px',
+        }}
+      />
 
-      <main className="relative z-10 max-w-[1280px] mx-auto px-6 lg:px-16 pt-24 pb-32">
-        
+      <main className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-12 pt-14 sm:pt-20 pb-24">
         {/* HERO SECTION */}
-        <div className="grid lg:grid-cols-2 gap-16 lg:gap-8 items-center mb-24">
-          
-          {/* Hero Left */}
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[var(--color-primary-500)]/30 bg-[var(--color-primary-500)]/5 mb-8">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-primary-500)]"></span>
-              <span className="text-xs font-semibold tracking-wide text-[var(--color-primary-400)] uppercase">Connect · Collaborate · Grow</span>
-            </div>
-            
-            <h1 className="text-5xl lg:text-6xl font-semibold leading-[1.1] tracking-tight text-[var(--color-text-main)] mb-6">
-              Build meaningful<br />connections with<br />
-              <span className="text-[var(--color-primary-500)]">developers</span>
+        <section className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center mb-24">
+          <div className="lg:col-span-6 max-w-2xl">
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-[var(--color-text-main)] mb-6">
+              Find builders who{' '}
+              <span className="text-[var(--color-primary-500)]">complement</span> your stack.
             </h1>
-            
-            <p className="text-lg text-[var(--color-text-muted)] mb-10 leading-relaxed max-w-xl">
-              SkillWeave AI helps developers discover collaborators, showcase their work, and grow their skills through meaningful connections.
+
+            <p className="text-base sm:text-lg text-[var(--color-text-muted)] mb-8 leading-relaxed max-w-xl">
+              SkillWeave AI connects engineers through technical synergy, AI-powered career diagnostics, real-time messaging, and shared project workspaces.
             </p>
-            
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Link to="/register" className="inline-flex items-center justify-center gap-2 bg-[var(--color-primary-500)] text-[#061416] px-7 py-3.5 rounded-lg font-semibold text-sm hover:bg-[var(--color-primary-400)] transition-all shadow-[0_0_20px_rgba(54,199,165,0.15)] hover:shadow-[0_0_25px_rgba(54,199,165,0.25)] hover:-translate-y-0.5">
+
+            <div className="flex flex-col sm:flex-row gap-3.5">
+              <Link
+                to="/register"
+                className="inline-flex items-center justify-center gap-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-6 py-3 rounded-lg font-semibold text-sm transition-colors"
+              >
                 Get Started <ArrowRight className="w-4 h-4" />
               </Link>
-              <a href="#how-it-works" className="inline-flex items-center justify-center gap-2 bg-transparent text-[var(--color-text-main)] border border-[var(--color-border)] hover:border-[var(--color-primary-500)]/50 px-7 py-3.5 rounded-lg font-medium text-sm transition-all hover:bg-[var(--color-card-hover)]">
+              <a
+                href="#how-it-works"
+                className="inline-flex items-center justify-center gap-2 bg-[var(--color-card)] text-[var(--color-text-main)] border border-[var(--color-border)] hover:border-[var(--color-primary-500)]/60 px-6 py-3 rounded-lg font-medium text-sm transition-colors hover:bg-[var(--color-card-hover)]"
+              >
                 Watch Demo
               </a>
             </div>
           </div>
 
-          {/* Hero Right - Dashboard Preview Mockup */}
-          <div className="relative w-full aspect-[4/3] max-w-[700px] mx-auto lg:mx-0 lg:ml-auto">
-            {/* Subtle glow */}
-            <div className="absolute inset-0 bg-[var(--color-primary-500)] opacity-[0.03] blur-3xl rounded-[32px]"></div>
-            
-            {/* Mockup Container */}
-            <div className="relative h-full w-full bg-[var(--color-base)] rounded-2xl border border-[var(--color-primary-500)]/20 shadow-2xl overflow-hidden flex flex-col hover:-translate-y-1 transition-transform duration-500">
-              
-              {/* Mockup Header */}
-              <div className="h-10 border-b border-[var(--color-border)] bg-[var(--color-sidebar)] flex items-center px-4 justify-between shrink-0">
+          {/* Hero Right - Authentic Workspace Preview */}
+          <div className="lg:col-span-6">
+            <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] shadow-sm overflow-hidden">
+              {/* Window chrome */}
+              <div className="h-10 border-b border-[var(--color-border)] bg-[var(--color-sidebar)] flex items-center px-4 justify-between">
                 <div className="flex items-center gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]"></div>
-                  <div className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]"></div>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--color-border)]" />
                 </div>
-                <div className="flex items-center gap-1.5 text-[var(--color-text-muted)]">
-                  <Code2 className="w-3.5 h-3.5 text-[var(--color-primary-500)]" />
-                  <span className="text-[10px] font-semibold tracking-wide">SkillWeave AI</span>
-                </div>
+                <span className="font-mono text-[11px] text-[var(--color-text-muted)] flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-[var(--color-primary-500)]" />
+                  skillweave.ai/workspace
+                </span>
+                <span className="font-mono text-[10px] text-[var(--color-success)] bg-[var(--color-success-bg)] px-2 py-0.5 rounded">
+                  Connected
+                </span>
               </div>
 
-              {/* Mockup Body */}
-              <div className="flex-1 flex overflow-hidden">
-                {/* Mockup Sidebar */}
-                <div className="w-16 sm:w-32 border-r border-[var(--color-border)] bg-[var(--color-sidebar)] p-3 flex flex-col gap-3 shrink-0">
-                  <div className="h-4 w-full bg-[var(--color-card-hover)] rounded-md mb-2"></div>
-                  <div className="h-4 w-3/4 bg-[var(--color-card-hover)] rounded-md opacity-50"></div>
-                  <div className="h-4 w-5/6 bg-[var(--color-card-hover)] rounded-md opacity-50"></div>
-                  <div className="h-4 w-full bg-[var(--color-card-hover)] rounded-md opacity-50"></div>
+              {/* Workspace preview body */}
+              <div className="p-5 sm:p-6 space-y-4 bg-[var(--color-base)]/60">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-[var(--color-card)] rounded-xl p-3.5">
+                    <p className="font-mono text-[10px] uppercase text-[var(--color-text-muted)] mb-1">
+                      Top Match
+                    </p>
+                    <p className="font-display text-xl font-bold text-[var(--color-primary-500)]">
+                      92%
+                    </p>
+                  </div>
+                  <div className="bg-[var(--color-card)] rounded-xl p-3.5">
+                    <p className="font-mono text-[10px] uppercase text-[var(--color-text-muted)] mb-1">
+                      Open Tasks
+                    </p>
+                    <p className="font-display text-xl font-bold text-[var(--color-text-main)]">
+                      04
+                    </p>
+                  </div>
+                  <div className="bg-[var(--color-card)] rounded-xl p-3.5">
+                    <p className="font-mono text-[10px] uppercase text-[var(--color-text-muted)] mb-1">
+                      Active PRs
+                    </p>
+                    <p className="font-display text-xl font-bold text-[var(--color-text-main)]">
+                      03
+                    </p>
+                  </div>
                 </div>
-                
-                {/* Mockup Main */}
-                <div className="flex-1 p-4 sm:p-6 bg-[var(--color-base)] flex flex-col gap-4 overflow-hidden">
-                  <div className="flex items-end justify-between">
-                    <div>
-                      <div className="h-5 w-32 bg-[var(--color-text-main)]/80 rounded-md mb-2"></div>
-                      <div className="h-3 w-48 bg-[var(--color-text-muted)]/50 rounded-md"></div>
-                    </div>
-                  </div>
-                  
-                  {/* Mockup Stats */}
-                  <div className="grid grid-cols-2 gap-3 mt-2">
-                    <div className="h-16 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 flex flex-col justify-between">
-                      <div className="h-2 w-12 bg-[var(--color-info)]/60 rounded-sm"></div>
-                      <div className="h-4 w-6 bg-[var(--color-text-main)] rounded-sm"></div>
-                    </div>
-                    <div className="h-16 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 flex flex-col justify-between">
-                      <div className="h-2 w-16 bg-[var(--color-success)]/60 rounded-sm"></div>
-                      <div className="h-4 w-6 bg-[var(--color-text-main)] rounded-sm"></div>
-                    </div>
-                  </div>
 
-                  {/* Mockup Collab Card */}
-                  <div className="flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 flex flex-col mt-2">
-                    <div className="h-3 w-24 bg-[var(--color-text-main)]/80 rounded-md mb-4"></div>
-                    <div className="flex gap-3 mb-4">
-                      <div className="w-10 h-10 rounded-lg bg-[var(--color-primary-500)]/20 border border-[var(--color-primary-500)]/30 shrink-0"></div>
-                      <div className="flex-1 space-y-2">
-                        <div className="h-2.5 w-3/4 bg-[var(--color-text-main)]/60 rounded-sm"></div>
-                        <div className="h-2 w-1/2 bg-[var(--color-text-muted)]/50 rounded-sm"></div>
+                {/* Developer Synergy Row */}
+                <div className="bg-[var(--color-card)] rounded-xl p-4">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-[var(--color-primary-500)]/15 border border-[var(--color-primary-500)]/25 flex items-center justify-center font-display font-bold text-sm text-[var(--color-primary-500)]">
+                        RS
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm text-[var(--color-text-main)]">
+                          Rahul Sharma
+                        </p>
+                        <p className="text-xs text-[var(--color-text-muted)]">
+                          Backend & Distributed Systems
+                        </p>
                       </div>
                     </div>
-                    <div className="mt-auto">
-                      <div className="h-1.5 w-full bg-[var(--color-sidebar)] rounded-full overflow-hidden">
-                        <div className="h-full w-[62%] bg-[var(--color-primary-500)] rounded-full"></div>
-                      </div>
-                    </div>
+                    <span className="font-mono text-[11px] font-semibold text-[var(--color-success)] bg-[var(--color-success-bg)] px-2.5 py-1 rounded-md">
+                      Online
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['TypeScript', 'Node.js', 'PostgreSQL', 'Socket.IO'].map((tech) => (
+                      <span
+                        key={tech}
+                        className="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--color-base)] border border-[var(--color-border)] text-[var(--color-text-secondary)]"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live chat snippet */}
+                <div className="bg-[var(--color-card)] rounded-xl p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] text-[var(--color-text-muted)] font-mono">
+                    <span className="flex items-center gap-1.5">
+                      <GitBranch className="w-3.5 h-3.5 text-[var(--color-primary-500)]" />
+                      feat/realtime-sync
+                    </span>
+                    <span>Live</span>
+                  </div>
+                  <div className="text-xs bg-[var(--color-base)] rounded-lg px-3 py-2 text-[var(--color-text-main)]">
+                    "Pushed the WebSocket room auth fix—ready to pair on the Kanban tab?"
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* METRICS STRIP */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 py-10 border-y border-[var(--color-border)]/50 text-center mb-32">
-          <div>
-            <div className="text-2xl font-semibold text-[var(--color-text-main)] mb-1">Developer-First</div>
-            <div className="text-sm text-[var(--color-text-muted)]">No generic noise</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold text-[var(--color-text-main)] mb-1">Real-time</div>
-            <div className="text-sm text-[var(--color-text-muted)]">Collaboration & Chat</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold text-[var(--color-text-main)] mb-1">Skill-based</div>
-            <div className="text-sm text-[var(--color-text-muted)]">Intelligent Matching</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold text-[var(--color-text-main)] mb-1">Integrated</div>
-            <div className="text-sm text-[var(--color-text-muted)]">Task Management</div>
-          </div>
-        </div>
+        {/* CAPABILITY STRIP */}
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-6 py-8 border-y border-[var(--color-border)] mb-24">
+          {[
+            { title: 'Signal over noise', desc: 'Developer-focused network' },
+            { title: 'Real-time Socket.IO', desc: 'Instant DMs & team channels' },
+            { title: 'AI Career Diagnostics', desc: 'Skill gaps & roadmaps' },
+            { title: 'GitHub Workspaces', desc: 'Tasks, issues & repo activity' },
+          ].map((item) => (
+            <div key={item.title}>
+              <div className="font-display font-semibold text-base sm:text-lg text-[var(--color-text-main)]">
+                {item.title}
+              </div>
+              <div className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
+                {item.desc}
+              </div>
+            </div>
+          ))}
+        </section>
 
-        {/* SECTION 1: MATCHING */}
-        <div id="how-it-works" className="mb-32 grid lg:grid-cols-2 gap-16 items-center">
-          <div className="order-2 lg:order-1 relative">
-            <div className="absolute inset-0 bg-[var(--color-primary-500)] opacity-[0.02] blur-3xl rounded-[32px]"></div>
-            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 md:p-8 shadow-sm relative z-10">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-full bg-[var(--color-card-hover)] border border-[var(--color-border)] flex items-center justify-center font-semibold text-[var(--color-primary-500)] text-xl">
+        {/* SECTION: HOW IT WORKS / MATCHING */}
+        <section id="how-it-works" className="mb-24 grid lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-6 order-2 lg:order-1">
+            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-8 shadow-sm">
+              <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-full bg-[var(--color-primary-500)]/15 border border-[var(--color-primary-500)]/25 flex items-center justify-center font-display font-bold text-[var(--color-primary-500)] text-lg">
                     RS
                   </div>
                   <div>
-                    <div className="font-semibold text-lg text-[var(--color-text-main)]">Rahul Sharma</div>
-                    <div className="text-sm text-[var(--color-text-muted)]">Full Stack Developer</div>
+                    <div className="font-display font-semibold text-lg text-[var(--color-text-main)]">
+                      Rahul Sharma
+                    </div>
+                    <div className="text-sm text-[var(--color-text-muted)]">
+                      Full Stack Developer
+                    </div>
                   </div>
                 </div>
-                <div className="bg-[var(--color-success-bg)] text-[var(--color-success)] px-3 py-1.5 rounded-full text-xs font-semibold">
+                <div className="font-mono bg-[var(--color-success-bg)] text-[var(--color-success)] px-3 py-1 rounded-md text-xs font-semibold">
                   92% Match
                 </div>
               </div>
-              <div className="flex gap-2 mb-6">
-                <span className="px-3 py-1 bg-[var(--color-card-hover)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)] font-medium">React</span>
-                <span className="px-3 py-1 bg-[var(--color-card-hover)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)] font-medium">Node.js</span>
-                <span className="px-3 py-1 bg-[var(--color-card-hover)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)] font-medium">PostgreSQL</span>
+
+              <div className="flex flex-wrap gap-2 mb-5">
+                {['React', 'Node.js', 'MongoDB', 'Docker'].map((tag) => (
+                  <span
+                    key={tag}
+                    className="font-mono px-2.5 py-1 bg-[var(--color-base)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)]"
+                  >
+                    {tag}
+                  </span>
+                ))}
               </div>
-              <div className="bg-[var(--color-card-hover)] border border-[var(--color-border)]/50 rounded-xl p-5">
-                <div className="text-[10px] font-semibold text-[var(--color-text-muted)] mb-3 uppercase tracking-wider">Why you match</div>
-                <div className="space-y-2 text-sm">
-                  <div className="flex"><span className="w-32 text-[var(--color-text-muted)]">Shared:</span> <span className="text-[var(--color-text-main)] font-medium">JavaScript</span></div>
-                  <div className="flex"><span className="w-32 text-[var(--color-text-muted)]">Complementary:</span> <span className="text-[var(--color-text-main)] font-medium">Frontend ↔ Backend</span></div>
-                  <div className="flex"><span className="w-32 text-[var(--color-text-muted)]">Interests:</span> <span className="text-[var(--color-text-main)] font-medium">Web Development</span></div>
+
+              <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-4 space-y-2 text-sm">
+                <div className="font-mono text-[11px] font-semibold text-[var(--color-primary-500)] uppercase tracking-wider mb-2">
+                  Compatibility Breakdown
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-[var(--color-text-muted)]">Shared stack</span>
+                  <span className="text-[var(--color-text-main)] font-medium">JavaScript · APIs</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-[var(--color-text-muted)]">Complement</span>
+                  <span className="text-[var(--color-text-main)] font-medium">Frontend ↔ Backend</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-[var(--color-text-muted)]">Domain</span>
+                  <span className="text-[var(--color-text-main)] font-medium">Developer Tools</span>
                 </div>
               </div>
             </div>
           </div>
-          <div className="order-1 lg:order-2">
-            <h2 className="text-3xl font-semibold text-[var(--color-text-main)] mb-6 tracking-tight">Find developers who complement your skills</h2>
-            <p className="text-[var(--color-text-muted)] text-lg leading-relaxed mb-6">
-              Stop guessing who to build with. SkillWeave analyzes your technical stack, experience level, and project interests to surface developers who perfectly balance your abilities.
+
+          <div className="lg:col-span-6 order-1 lg:order-2">
+            <p className="font-mono text-xs font-semibold text-[var(--color-primary-500)] uppercase tracking-wider mb-3">
+              Intelligent Matching
             </p>
-            <ul className="space-y-4">
-              <li className="flex items-center gap-3 text-[var(--color-text-main)]"><CheckSquare className="w-5 h-5 text-[var(--color-primary-500)]" /> Intelligent skill overlapping</li>
-              <li className="flex items-center gap-3 text-[var(--color-text-main)]"><CheckSquare className="w-5 h-5 text-[var(--color-primary-500)]" /> Interest and goal alignment</li>
-              <li className="flex items-center gap-3 text-[var(--color-text-main)]"><CheckSquare className="w-5 h-5 text-[var(--color-primary-500)]" /> Frictionless connection requests</li>
+            <h2 className="text-3xl font-bold text-[var(--color-text-main)] mb-5 tracking-tight">
+              Find developers who balance your technical strengths
+            </h2>
+            <p className="text-[var(--color-text-muted)] text-base sm:text-lg leading-relaxed mb-6">
+              SkillWeave evaluates your skills, experience level, topics, and domains to surface collaborators with clear, explainable compatibility insights.
+            </p>
+            <ul className="space-y-3">
+              {[
+                'Skill overlap and complementary stack scoring',
+                'Topic and domain alignment filters',
+                'Direct collaboration requests into shared workspaces',
+              ].map((line) => (
+                <li
+                  key={line}
+                  className="flex items-center gap-3 text-sm sm:text-base text-[var(--color-text-main)]"
+                >
+                  <CheckCircle2 className="w-4.5 h-4.5 text-[var(--color-primary-500)] shrink-0" />
+                  <span>{line}</span>
+                </li>
+              ))}
             </ul>
           </div>
-        </div>
+        </section>
 
-        {/* SECTION 2: PROCESS */}
-        <div className="mb-32 text-center">
-          <h2 className="text-3xl font-semibold text-[var(--color-text-main)] mb-12 tracking-tight">From connection to collaboration</h2>
-          <div className="flex flex-col md:flex-row justify-center items-center gap-4 md:gap-8">
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-500)] mb-4">
-                <Users className="w-7 h-7" />
-              </div>
-              <span className="font-medium text-[var(--color-text-main)]">Discover</span>
-            </div>
-            <ArrowRight className="w-6 h-6 text-[var(--color-text-muted)] hidden md:block" />
-            <div className="h-6 w-px bg-[var(--color-text-muted)] md:hidden"></div>
-            
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-500)] mb-4">
-                <Target className="w-7 h-7" />
-              </div>
-              <span className="font-medium text-[var(--color-text-main)]">Match</span>
-            </div>
-            <ArrowRight className="w-6 h-6 text-[var(--color-text-muted)] hidden md:block" />
-            <div className="h-6 w-px bg-[var(--color-text-muted)] md:hidden"></div>
-            
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-500)] mb-4">
-                <MessageSquare className="w-7 h-7" />
-              </div>
-              <span className="font-medium text-[var(--color-text-main)]">Connect</span>
-            </div>
-            <ArrowRight className="w-6 h-6 text-[var(--color-text-muted)] hidden md:block" />
-            <div className="h-6 w-px bg-[var(--color-text-muted)] md:hidden"></div>
-            
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--color-card-hover)] border border-[var(--color-primary-500)]/30 shadow-[0_0_15px_rgba(54,199,165,0.1)] flex items-center justify-center text-[var(--color-primary-400)] mb-4">
-                <FolderSync className="w-7 h-7" />
-              </div>
-              <span className="font-medium text-[var(--color-text-main)]">Collaborate</span>
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 3: FEATURES */}
-        <div id="features" className="mb-32">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <h2 className="text-3xl font-semibold text-[var(--color-text-main)] mb-4 tracking-tight">Everything you need to build together</h2>
-            <p className="text-[var(--color-text-muted)] text-lg">A focused toolkit designed specifically for developer collaboration.</p>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 hover:border-[var(--color-primary-500)]/50 transition-colors">
-              <MessageSquare className="w-8 h-8 text-[var(--color-primary-500)] mb-5" />
-              <h3 className="text-lg font-semibold text-[var(--color-text-main)] mb-2">Real-time Chat</h3>
-              <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">Direct messaging and team channels with read receipts, typing indicators, and presence.</p>
-            </div>
-            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 hover:border-[var(--color-primary-500)]/50 transition-colors">
-              <FolderSync className="w-8 h-8 text-[var(--color-primary-500)] mb-5" />
-              <h3 className="text-lg font-semibold text-[var(--color-text-main)] mb-2">Collaboration Rooms</h3>
-              <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">Dedicated project workspaces with shared context, team management, and integrated communication.</p>
-            </div>
-            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 hover:border-[var(--color-primary-500)]/50 transition-colors">
-              <CheckSquare className="w-8 h-8 text-[var(--color-primary-500)] mb-5" />
-              <h3 className="text-lg font-semibold text-[var(--color-text-main)] mb-2">Task Management</h3>
-              <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">Built-in task boards inside every room to track progress and assign responsibilities.</p>
-            </div>
-            <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 hover:border-[var(--color-primary-500)]/50 transition-colors">
-              <Users className="w-8 h-8 text-[var(--color-primary-500)] mb-5" />
-              <h3 className="text-lg font-semibold text-[var(--color-text-main)] mb-2">Developer Matching</h3>
-              <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">Smart algorithms that find the perfect team members based on technical synergy.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 4: AI ANALYZER */}
-        <div className="mb-20 grid lg:grid-cols-2 gap-16 items-center bg-[var(--color-card)] border border-[var(--color-border)] rounded-[32px] p-8 md:p-12">
-          <div>
-            <h2 className="text-3xl font-semibold text-[var(--color-text-main)] mb-6 tracking-tight">Understand your strengths. Find your next step.</h2>
-            <p className="text-[var(--color-text-muted)] text-lg leading-relaxed mb-8">
-              SkillWeave includes an objective profile analysis tool that reviews your tech stack, identifies skill gaps, and recommends learning roadmaps tailored to your target role.
+        {/* SECTION: FEATURES */}
+        <section id="features" className="mb-24">
+          <div className="max-w-2xl mb-12">
+            <p className="font-mono text-xs font-semibold text-[var(--color-primary-500)] uppercase tracking-wider mb-3">
+              Core Platform
             </p>
-            <Link to="/register" className="inline-flex items-center justify-center gap-2 bg-[var(--color-sidebar)] border border-[var(--color-border)] text-[var(--color-text-main)] hover:border-[var(--color-primary-500)] px-6 py-3 rounded-lg font-medium text-sm transition-all hover:bg-[var(--color-card-hover)]">
-              Analyze Profile <ArrowRight className="w-4 h-4" />
-            </Link>
+            <h2 className="text-3xl font-bold text-[var(--color-text-main)] mb-3 tracking-tight">
+              Focused tooling for serious side-projects and teams
+            </h2>
+            <p className="text-[var(--color-text-muted)] text-base sm:text-lg">
+              Every module is built to take you from discovery to shipping code together.
+            </p>
           </div>
-          <div className="relative">
-            <div className="absolute inset-0 bg-[var(--color-primary-500)] opacity-[0.03] blur-3xl rounded-[32px]"></div>
-            <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-2xl p-6 relative z-10 shadow-sm">
-              <div className="flex items-center gap-3 mb-6 pb-6 border-b border-[var(--color-border)]">
-                <div className="w-10 h-10 rounded-lg bg-[var(--color-primary-600)] text-[var(--color-primary-400)] flex items-center justify-center">
-                  <Sparkles className="w-5 h-5" />
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[
+              {
+                icon: MessageSquare,
+                title: 'Real-time Messaging',
+                desc: 'Direct conversations with presence status, typing indicators, and instant read receipts.',
+              },
+              {
+                icon: FolderSync,
+                title: 'Project Workspaces',
+                desc: 'Dedicated collaboration spaces with shared task boards, issue tracking, and mind maps.',
+              },
+              {
+                icon: GitBranch,
+                title: 'GitHub Integration',
+                desc: 'Surface public repositories on profiles and monitor commits, PRs, and CI runs in workspaces.',
+              },
+              {
+                icon: Target,
+                title: 'Developer Matching',
+                desc: 'Filter by skill, interest, topic, and domain with AI-assisted match explanations.',
+              },
+            ].map((feat) => (
+              <div
+                key={feat.title}
+                className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl p-6 hover:border-[var(--color-primary-500)]/60 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-lg bg-[var(--color-primary-500)]/10 border border-[var(--color-primary-500)]/20 flex items-center justify-center mb-4">
+                  <feat.icon className="w-5 h-5 text-[var(--color-primary-500)]" />
+                </div>
+                <h3 className="text-base font-semibold text-[var(--color-text-main)] mb-2">
+                  {feat.title}
+                </h3>
+                <p className="text-sm text-[var(--color-text-muted)] leading-relaxed">
+                  {feat.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* SECTION: DEVELOPERS (AI ANALYZER & PROFILES) */}
+        <section
+          id="developers"
+          className="mb-24 grid lg:grid-cols-12 gap-10 items-center bg-[var(--color-card)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-10"
+        >
+          <div className="lg:col-span-6">
+            <p className="font-mono text-xs font-semibold text-[var(--color-primary-500)] uppercase tracking-wider mb-3">
+              For Developers
+            </p>
+            <h2 className="text-3xl font-bold text-[var(--color-text-main)] mb-4 tracking-tight">
+              Diagnose skill gaps and showcase verified engineering work
+            </h2>
+            <p className="text-[var(--color-text-muted)] text-base leading-relaxed mb-6">
+              Pair your developer profile and GitHub repositories with an AI analyzer that highlights strengths, flags missing competencies for your target role, and suggests concrete next projects.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors"
+              >
+                Analyze Your Profile <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-2 border border-[var(--color-border)] bg-[var(--color-base)] hover:bg-[var(--color-card-hover)] text-[var(--color-text-main)] px-5 py-2.5 rounded-lg text-sm font-medium transition-colors"
+              >
+                Sign in
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-5 space-y-4">
+              <div className="flex items-center gap-3 pb-4 border-b border-[var(--color-border)]">
+                <div className="w-9 h-9 rounded-lg bg-[var(--color-primary-500)]/15 text-[var(--color-primary-500)] flex items-center justify-center">
+                  <Sparkles className="w-4.5 h-4.5" />
                 </div>
                 <div>
-                  <h4 className="font-semibold text-[var(--color-text-main)]">Profile Analysis Complete</h4>
-                  <p className="text-xs text-[var(--color-text-muted)]">Target Role: Full Stack Engineer</p>
+                  <h4 className="font-semibold text-sm text-[var(--color-text-main)]">
+                    AI Profile Assessment
+                  </h4>
+                  <p className="font-mono text-xs text-[var(--color-text-muted)]">
+                    Target: Senior Full Stack Engineer
+                  </p>
                 </div>
               </div>
-              <div className="space-y-4">
-                <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl p-4">
-                  <div className="text-[10px] font-semibold text-[var(--color-success)] mb-1 uppercase tracking-wider">Strengths</div>
-                  <p className="text-sm text-[var(--color-text-main)]">Strong foundation in React and API design.</p>
+              <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-3.5">
+                <div className="font-mono text-[11px] font-semibold text-[var(--color-success)] uppercase mb-1">
+                  Strengths
                 </div>
-                <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl p-4">
-                  <div className="text-[10px] font-semibold text-[var(--color-warning)] mb-1 uppercase tracking-wider">Growth Areas</div>
-                  <p className="text-sm text-[var(--color-text-main)]">Consider exploring state management at scale.</p>
+                <p className="text-sm text-[var(--color-text-main)]">
+                  Strong React architecture, REST API design, and real-time WebSocket modeling.
+                </p>
+              </div>
+              <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-3.5">
+                <div className="font-mono text-[11px] font-semibold text-[var(--color-warning)] uppercase mb-1">
+                  Growth Focus
                 </div>
+                <p className="text-sm text-[var(--color-text-main)]">
+                  Add automated integration testing and distributed caching benchmarks.
+                </p>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
+        {/* SECTION: COLLABORATE CTA */}
+        <section id="collaborate" className="text-center max-w-3xl mx-auto">
+          <p className="font-mono text-xs font-semibold text-[var(--color-primary-500)] uppercase tracking-wider mb-3">
+            From Connection to Shipping
+          </p>
+          <h2 className="text-3xl font-bold text-[var(--color-text-main)] mb-8 tracking-tight">
+            One workflow from discovery to delivery
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
+            {[
+              { icon: Users, label: '1. Discover' },
+              { icon: Target, label: '2. Match' },
+              { icon: MessageSquare, label: '3. Connect' },
+              { icon: CheckSquare, label: '4. Ship' },
+            ].map((step) => (
+              <div
+                key={step.label}
+                className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl p-5 flex flex-col items-center gap-3"
+              >
+                <div className="w-11 h-11 rounded-lg bg-[var(--color-base)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-500)]">
+                  <step.icon className="w-5 h-5" />
+                </div>
+                <span className="font-display font-semibold text-sm text-[var(--color-text-main)]">
+                  {step.label}
+                </span>
+              </div>
+            ))}
+          </div>
+          <Link
+            to="/register"
+            className="inline-flex items-center gap-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-7 py-3 rounded-lg text-sm font-semibold transition-colors"
+          >
+            Start Building on SkillWeave AI <ArrowRight className="w-4 h-4" />
+          </Link>
+        </section>
       </main>
 
-      {/* Footer minimal */}
-      <footer className="border-t border-[var(--color-border)] bg-[var(--color-sidebar)] text-center py-10 mt-20">
-        <div className="flex items-center justify-center gap-2 mb-4 text-[var(--color-text-muted)]">
-          <Code2 className="w-5 h-5 text-[var(--color-primary-500)]" />
-          <span className="font-semibold tracking-tight text-[var(--color-text-main)]">SkillWeave AI</span>
+      <footer className="border-t border-[var(--color-border)] bg-[var(--color-sidebar)] py-8">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Code2 className="w-4.5 h-4.5 text-[var(--color-primary-500)]" />
+            <span className="font-display font-semibold text-sm text-[var(--color-text-main)]">
+              SkillWeave AI
+            </span>
+          </div>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Built for developer discovery, mentorship, and collaborative engineering.
+          </p>
         </div>
-        <p className="text-sm text-[var(--color-text-light)]">© 2026 SkillWeave AI. All rights reserved.</p>
       </footer>
     </div>
   );

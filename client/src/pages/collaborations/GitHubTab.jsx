@@ -111,8 +111,12 @@ export default function GitHubTab({ workspaceId, partner }) {
 
   if (loading) {
     return (
-      <div className="p-8 flex justify-center text-[var(--color-text-muted)] animate-pulse">
-        Checking GitHub connection...
+      <div className="p-6 md:p-8 space-y-5 animate-pulse">
+        <div className="h-24 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="h-44 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
+          <div className="h-44 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
+        </div>
       </div>
     );
   }
@@ -121,13 +125,13 @@ export default function GitHubTab({ workspaceId, partner }) {
     return (
       <div className="p-4 md:p-8 space-y-6">
         <div>
-          <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
-            <GitBranch className="w-6 h-6" /> GitHub Repository
+          <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-2 flex items-center gap-2">
+            <GitBranch className="w-6 h-6 text-[var(--color-primary-500)]" /> GitHub Repository
           </h2>
           <p className="text-sm text-[var(--color-text-muted)]">Connect a GitHub repository to track development activity.</p>
         </div>
 
-        <div className="max-w-md bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6">
+        <div className="max-w-md bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6">
           <form onSubmit={handleConnect} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[var(--color-text-muted)] mb-1 uppercase">Owner / Organization</label>
@@ -135,7 +139,7 @@ export default function GitHubTab({ workspaceId, partner }) {
                 type="text"
                 value={formData.owner}
                 onChange={e => setFormData({...formData, owner: e.target.value})}
-                className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                className="w-full bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                 placeholder="e.g. facebook"
                 required
               />
@@ -146,7 +150,7 @@ export default function GitHubTab({ workspaceId, partner }) {
                 type="text"
                 value={formData.repoName}
                 onChange={e => setFormData({...formData, repoName: e.target.value})}
-                className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                className="w-full bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                 placeholder="e.g. react"
                 required
               />
@@ -154,7 +158,7 @@ export default function GitHubTab({ workspaceId, partner }) {
             <button
               type="submit"
               disabled={isConnecting}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] disabled:opacity-50 text-white rounded-lg font-bold text-sm transition-colors shadow-lg"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition-colors"
             >
               <GitBranch className="w-4 h-4" />
               {isConnecting ? 'Connecting...' : 'Connect Repository'}
@@ -169,11 +173,11 @@ export default function GitHubTab({ workspaceId, partner }) {
     <div className="p-4 md:p-8 space-y-6">
       
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-[var(--color-sidebar)] border border-[var(--color-border)] p-6 rounded-xl">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-[var(--color-base)] border border-[var(--color-border)] p-6 rounded-xl">
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-2">
-            <GitBranch className="w-8 h-8 text-white" />
-            <h2 className="text-2xl font-bold text-white">
+            <GitBranch className="w-7 h-7 text-[var(--color-primary-500)]" />
+            <h2 className="text-2xl font-bold text-[var(--color-text-main)]">
               {repo.owner} / {repo.repoName}
             </h2>
           </div>
@@ -200,14 +204,14 @@ export default function GitHubTab({ workspaceId, partner }) {
             href={repo.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--color-background)] hover:bg-[var(--color-border)] border border-[var(--color-border)] text-white rounded-lg font-bold text-sm transition-colors"
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--color-card)] hover:bg-[var(--color-card-hover)] border border-[var(--color-border)] text-[var(--color-text-main)] rounded-lg font-semibold text-sm transition-colors"
           >
             <ExternalLink className="w-4 h-4" /> Open
           </a>
           <button
             onClick={fetchActivity}
             disabled={refreshing}
-            className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--color-background)] hover:bg-[var(--color-border)] border border-[var(--color-border)] text-white rounded-lg font-bold text-sm transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-[var(--color-card)] hover:bg-[var(--color-card-hover)] border border-[var(--color-border)] text-[var(--color-text-main)] rounded-lg font-semibold text-sm transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
           </button>
@@ -228,9 +232,9 @@ export default function GitHubTab({ workspaceId, partner }) {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           
           {/* Commits */}
-          <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6">
-            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-              <GitCommit className="w-5 h-5" /> Recent Commits
+          <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6">
+            <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 flex items-center gap-2">
+              <GitCommit className="w-5 h-5 text-[var(--color-primary-500)]" /> Recent Commits
             </h3>
             <div className="space-y-4">
               {activity.commits.length === 0 ? (
@@ -238,14 +242,14 @@ export default function GitHubTab({ workspaceId, partner }) {
               ) : (
                 activity.commits.map(commit => (
                   <div key={commit.sha} className="flex flex-col border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
-                    <a href={commit.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-white hover:text-[var(--color-primary-400)] transition-colors line-clamp-2 mb-1">
+                    <a href={commit.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-2 mb-1">
                       {commit.message}
                     </a>
                     <div className="flex items-center justify-between text-xs text-[var(--color-text-muted)]">
                       <span>{commit.author_name}</span>
                       <div className="flex items-center gap-2">
                         <span>{new Date(commit.date).toLocaleDateString()}</span>
-                        <span className="font-mono bg-[var(--color-background)] px-1 rounded">{commit.sha}</span>
+                        <span className="font-mono bg-[var(--color-card)] px-1.5 py-0.5 rounded border border-[var(--color-border)]">{commit.sha}</span>
                       </div>
                     </div>
                   </div>
@@ -255,9 +259,9 @@ export default function GitHubTab({ workspaceId, partner }) {
           </div>
 
           {/* Pull Requests */}
-          <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6">
-            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-              <GitPullRequest className="w-5 h-5" /> Pull Requests
+          <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6">
+            <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 flex items-center gap-2">
+              <GitPullRequest className="w-5 h-5 text-[var(--color-primary-500)]" /> Pull Requests
             </h3>
             <div className="space-y-4">
               {activity.pullRequests.length === 0 ? (
@@ -266,15 +270,15 @@ export default function GitHubTab({ workspaceId, partner }) {
                 activity.pullRequests.map(pr => (
                   <div key={pr.number} className="flex flex-col border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start gap-2 mb-1">
-                      <span className={`mt-0.5 w-2 h-2 rounded-full ${pr.merged_at ? 'bg-purple-500' : pr.state === 'closed' ? 'bg-red-500' : 'bg-green-500'}`} />
-                      <a href={pr.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-white hover:text-[var(--color-primary-400)] transition-colors line-clamp-1">
+                      <span className={`mt-1.5 w-2 h-2 rounded-full ${pr.merged_at ? 'bg-purple-500' : pr.state === 'closed' ? 'bg-red-500' : 'bg-green-500'}`} />
+                      <a href={pr.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-1">
                         {pr.title}
                       </a>
                     </div>
                     <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)] pl-4">
                       <span>#{pr.number}</span>
                       <span>by {pr.author_login}</span>
-                      <span className="uppercase font-bold text-[10px] bg-[var(--color-background)] px-1.5 py-0.5 rounded">
+                      <span className="uppercase font-mono font-bold text-[10px] bg-[var(--color-card)] px-1.5 py-0.5 rounded border border-[var(--color-border)]">
                         {pr.merged_at ? 'MERGED' : pr.state}
                       </span>
                     </div>
@@ -285,9 +289,9 @@ export default function GitHubTab({ workspaceId, partner }) {
           </div>
 
           {/* GitHub Issues */}
-          <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6">
-            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-              <CircleDot className="w-5 h-5" /> GitHub Issues
+          <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6">
+            <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 flex items-center gap-2">
+              <CircleDot className="w-5 h-5 text-[var(--color-primary-500)]" /> GitHub Issues
             </h3>
             <div className="space-y-4">
               {activity.issues.length === 0 ? (
@@ -296,8 +300,8 @@ export default function GitHubTab({ workspaceId, partner }) {
                 activity.issues.map(issue => (
                   <div key={issue.number} className="flex flex-col border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start gap-2 mb-1">
-                      <span className={`mt-0.5 w-2 h-2 rounded-full ${issue.state === 'closed' ? 'bg-purple-500' : 'bg-green-500'}`} />
-                      <a href={issue.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-white hover:text-[var(--color-primary-400)] transition-colors line-clamp-1">
+                      <span className={`mt-1.5 w-2 h-2 rounded-full ${issue.state === 'closed' ? 'bg-purple-500' : 'bg-green-500'}`} />
+                      <a href={issue.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-1">
                         {issue.title}
                       </a>
                     </div>
@@ -312,23 +316,23 @@ export default function GitHubTab({ workspaceId, partner }) {
           </div>
 
           {/* Contributors */}
-          <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6">
-            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5" /> Contributors
+          <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6">
+            <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 flex items-center gap-2">
+              <Users className="w-5 h-5 text-[var(--color-primary-500)]" /> Contributors
             </h3>
             <div className="flex flex-col gap-3">
               {activity.contributors.length === 0 ? (
                 <p className="text-sm text-[var(--color-text-muted)]">No contributors data available.</p>
               ) : (
                 activity.contributors.map(contributor => (
-                  <div key={contributor.login} className="flex items-center gap-3 bg-[var(--color-background)] border border-[var(--color-border)] p-2 rounded-lg">
+                  <div key={contributor.login} className="flex items-center gap-3 bg-[var(--color-card)] border border-[var(--color-border)] p-2.5 rounded-lg">
                     <img src={contributor.avatar_url} alt={contributor.login} className="w-8 h-8 rounded-full border border-[var(--color-border)]" />
-                    <div className="flex-1">
-                      <a href={contributor.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-white hover:text-[var(--color-primary-400)]">
+                    <div className="flex-1 min-w-0">
+                      <a href={contributor.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] truncate block">
                         {contributor.login}
                       </a>
                     </div>
-                    <div className="text-xs font-bold text-[var(--color-text-muted)] bg-[var(--color-sidebar)] px-2 py-1 rounded">
+                    <div className="font-mono text-xs font-semibold text-[var(--color-text-muted)] bg-[var(--color-base)] px-2 py-1 rounded border border-[var(--color-border)]">
                       {contributor.contributions} commits
                     </div>
                   </div>
@@ -342,9 +346,9 @@ export default function GitHubTab({ workspaceId, partner }) {
 
       {/* GitHub Actions */}
       {activity && actions !== null && (
-        <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6 mt-6">
-          <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-            <Activity className="w-5 h-5" /> GitHub Actions
+        <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6 mt-6">
+          <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 flex items-center gap-2">
+            <Activity className="w-5 h-5 text-[var(--color-primary-500)]" /> GitHub Actions
           </h3>
           
           <div className="space-y-4">
@@ -353,24 +357,24 @@ export default function GitHubTab({ workspaceId, partner }) {
             ) : (
               <div className="flex flex-col gap-3">
                 {/* Latest Run highlighted */}
-                <div className="border border-[var(--color-border)] rounded-lg p-4 bg-[var(--color-background)]">
-                  <div className="text-xs font-bold text-[var(--color-text-muted)] uppercase mb-2">Latest Build</div>
+                <div className="border border-[var(--color-border)] rounded-lg p-4 bg-[var(--color-card)]">
+                  <div className="text-xs font-mono font-bold text-[var(--color-text-muted)] uppercase mb-2">Latest Build</div>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2 mb-1">
                         {getStatusIcon(actions[0].status, actions[0].conclusion)}
-                        <a href={actions[0].html_url} target="_blank" rel="noopener noreferrer" className="text-base font-bold text-white hover:text-[var(--color-primary-400)] transition-colors line-clamp-1">
+                        <a href={actions[0].html_url} target="_blank" rel="noopener noreferrer" className="text-base font-bold text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-1">
                           {actions[0].name}
                         </a>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)] ml-6">
                         <span><GitBranch className="w-3 h-3 inline mr-1" />{actions[0].head_branch}</span>
-                        <span><GitCommit className="w-3 h-3 inline mr-1" />{actions[0].head_sha}</span>
+                        <span className="font-mono"><GitCommit className="w-3 h-3 inline mr-1" />{actions[0].head_sha}</span>
                         <span>Triggered by: {actions[0].event}</span>
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="uppercase font-bold text-[10px] bg-[var(--color-sidebar)] px-2 py-1 rounded border border-[var(--color-border)]">
+                      <span className="uppercase font-mono font-bold text-[10px] bg-[var(--color-base)] px-2 py-1 rounded border border-[var(--color-border)] text-[var(--color-text-main)]">
                         {actions[0].status === 'completed' ? actions[0].conclusion : actions[0].status}
                       </span>
                     </div>
@@ -380,22 +384,22 @@ export default function GitHubTab({ workspaceId, partner }) {
                 {/* Recent Runs */}
                 {actions.length > 1 && (
                   <div className="mt-4">
-                    <div className="text-xs font-bold text-[var(--color-text-muted)] uppercase mb-2">Recent Runs</div>
+                    <div className="text-xs font-mono font-bold text-[var(--color-text-muted)] uppercase mb-2">Recent Runs</div>
                     <div className="space-y-2">
                       {actions.slice(1).map(run => (
-                        <div key={run.id} className="flex items-center justify-between p-3 border border-[var(--color-border)] rounded bg-[var(--color-background)]/50 hover:bg-[var(--color-background)] transition-colors">
+                        <div key={run.id} className="flex items-center justify-between p-3 border border-[var(--color-border)] rounded-lg bg-[var(--color-card)] hover:bg-[var(--color-card-hover)] transition-colors">
                           <div className="flex items-center gap-3">
                             {getStatusIcon(run.status, run.conclusion)}
                             <div>
-                              <a href={run.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-white hover:text-[var(--color-primary-400)]">
+                              <a href={run.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)]">
                                 {run.name}
                               </a>
-                              <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
+                              <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
                                 {run.head_branch} • {run.event} • {new Date(run.updated_at).toLocaleDateString()}
                               </div>
                             </div>
                           </div>
-                          <span className="uppercase font-bold text-[9px] px-1.5 py-0.5 rounded border border-[var(--color-border)]">
+                          <span className="uppercase font-mono font-bold text-[10px] px-1.5 py-0.5 rounded border border-[var(--color-border)] text-[var(--color-text-main)]">
                             {run.status === 'completed' ? run.conclusion : run.status}
                           </span>
                         </div>

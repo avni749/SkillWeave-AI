@@ -172,8 +172,13 @@ export default function IssuesTab({ workspaceId, partner }) {
 
   if (loading) {
     return (
-      <div className="p-8 flex justify-center text-[var(--color-text-muted)] animate-pulse">
-        Loading issues...
+      <div className="p-6 md:p-8 space-y-4 animate-pulse">
+        <div className="h-7 w-48 rounded bg-[var(--color-card-hover)]" />
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-24 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -183,7 +188,7 @@ export default function IssuesTab({ workspaceId, partner }) {
       
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white mb-2">Workspace Issues</h2>
+          <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-2">Workspace Issues</h2>
           <p className="text-sm text-[var(--color-text-muted)]">Track problems, bugs, and technical tasks.</p>
         </div>
         <button
@@ -199,7 +204,7 @@ export default function IssuesTab({ workspaceId, partner }) {
         <select 
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
-          className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
+          className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
         >
           <option value="ALL">All Statuses</option>
           <option value="OPEN">Open</option>
@@ -211,7 +216,7 @@ export default function IssuesTab({ workspaceId, partner }) {
         <select 
           value={filterPriority}
           onChange={(e) => setFilterPriority(e.target.value)}
-          className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
+          className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
         >
           <option value="ALL">All Priorities</option>
           <option value="LOW">Low</option>
@@ -247,17 +252,17 @@ export default function IssuesTab({ workspaceId, partner }) {
                   </select>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => openEditModal(issue)} className="p-2 text-[var(--color-text-muted)] hover:text-white transition-colors bg-[var(--color-background)] rounded-lg border border-[var(--color-border)]">
+                  <button onClick={() => openEditModal(issue)} className="p-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors bg-[var(--color-base)] rounded-lg border border-[var(--color-border)]">
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button onClick={() => handleDelete(issue.id)} className="p-2 text-[var(--color-text-muted)] hover:text-red-400 transition-colors bg-[var(--color-background)] rounded-lg border border-[var(--color-border)]">
+                  <button onClick={() => handleDelete(issue.id)} className="p-2 text-[var(--color-text-muted)] hover:text-[var(--color-error)] transition-colors bg-[var(--color-base)] rounded-lg border border-[var(--color-border)]">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
               <div>
-                <h4 className={`font-bold text-base mb-1 ${(issue.status === 'RESOLVED' || issue.status === 'CLOSED') ? 'line-through text-[var(--color-text-muted)]' : 'text-white'}`}>
+                <h4 className={`font-bold text-base mb-1 ${(issue.status === 'RESOLVED' || issue.status === 'CLOSED') ? 'line-through text-[var(--color-text-muted)]' : 'text-[var(--color-text-main)]'}`}>
                   {issue.title}
                 </h4>
                 {issue.description && (
@@ -267,11 +272,11 @@ export default function IssuesTab({ workspaceId, partner }) {
               
               <div className="w-full pt-3 border-t border-[var(--color-border)] flex items-center justify-between text-xs text-[var(--color-text-muted)]">
                 <div>
-                   Created by <span className="font-medium text-[var(--color-text)]">{issue.creator?.id === user.id ? 'You' : (issue.creator?.name || 'Unknown')}</span>
+                   Created by <span className="font-medium text-[var(--color-text-main)]">{issue.creator?.id === user.id ? 'You' : (issue.creator?.name || 'Unknown')}</span>
                 </div>
                 {issue.assigneeId && (
-                  <div className="flex items-center gap-1 bg-[var(--color-background)] px-2 py-1 rounded-md border border-[var(--color-border)]">
-                    Assignee: <span className="text-white font-medium">{issue.assigneeId === user.id ? 'You' : partner.name}</span>
+                  <div className="flex items-center gap-1 bg-[var(--color-base)] px-2 py-1 rounded-md border border-[var(--color-border)]">
+                    Assignee: <span className="text-[var(--color-text-main)] font-medium">{issue.assigneeId === user.id ? 'You' : partner.name}</span>
                   </div>
                 )}
               </div>
@@ -285,8 +290,8 @@ export default function IssuesTab({ workspaceId, partner }) {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[var(--color-card)] w-full max-w-md rounded-2xl border border-[var(--color-border)] shadow-xl overflow-hidden animate-scale-up">
             <div className="flex items-center justify-between p-4 border-b border-[var(--color-border)]">
-              <h3 className="font-bold text-white text-lg">{editIssue ? 'Edit Issue' : 'Create Issue'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-[var(--color-text-muted)] hover:text-white transition-colors">
+              <h3 className="font-bold text-[var(--color-text-main)] text-lg">{editIssue ? 'Edit Issue' : 'Create Issue'}</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -297,7 +302,7 @@ export default function IssuesTab({ workspaceId, partner }) {
                   type="text"
                   value={formData.title}
                   onChange={e => setFormData({...formData, title: e.target.value})}
-                  className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                  className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   placeholder="Issue title"
                   autoFocus
                 />
@@ -307,7 +312,7 @@ export default function IssuesTab({ workspaceId, partner }) {
                 <textarea
                   value={formData.description}
                   onChange={e => setFormData({...formData, description: e.target.value})}
-                  className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)] min-h-[100px]"
+                  className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)] min-h-[100px]"
                   placeholder="Describe the issue in detail"
                 />
               </div>
@@ -317,7 +322,7 @@ export default function IssuesTab({ workspaceId, partner }) {
                   <select
                     value={formData.priority}
                     onChange={e => setFormData({...formData, priority: e.target.value})}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
@@ -329,7 +334,7 @@ export default function IssuesTab({ workspaceId, partner }) {
                   <select
                     value={formData.assigneeId}
                     onChange={e => setFormData({...formData, assigneeId: e.target.value})}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="">Unassigned</option>
                     <option value={user.id}>You ({user.name})</option>
@@ -344,7 +349,7 @@ export default function IssuesTab({ workspaceId, partner }) {
                   <select
                     value={formData.status}
                     onChange={e => setFormData({...formData, status: e.target.value})}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="OPEN">OPEN</option>
                     <option value="IN_PROGRESS">IN PROGRESS</option>
@@ -355,10 +360,10 @@ export default function IssuesTab({ workspaceId, partner }) {
               )}
 
               <div className="pt-4 flex justify-end gap-3">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-lg font-bold text-sm text-[var(--color-text-muted)] hover:text-white transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-lg font-bold text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] text-white rounded-lg font-bold text-sm transition-colors">
+                <button type="submit" className="px-4 py-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white rounded-lg font-bold text-sm transition-colors">
                   {editIssue ? 'Save Changes' : 'Create Issue'}
                 </button>
               </div>

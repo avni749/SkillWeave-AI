@@ -9,59 +9,69 @@ export const useSocket = () => useContext(SocketContext);
 export const SocketProvider = ({ children }) => {
   const { user } = useAuth();
   const [socket, setSocket] = useState(null);
+  const [isConnected, setIsConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState(new Set());
-  const [activeConversations, setActiveConversations] = useState([]); // Or global notifications if needed
 
   useEffect(() => {
-    if (user) {
-      const token = localStorage.getItem('accessToken');
-      
-      const newSocket = io(import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000', {
-        auth: { token }
-      });
-
-      setSocket(newSocket);
-
-      newSocket.on('user_online', (userId) => {
-        setOnlineUsers(prev => {
-          const next = new Set(prev);
-          next.add(userId);
-          return next;
-        });
-      });
-
-      newSocket.on('user_offline', (userId) => {
-        setOnlineUsers(prev => {
-          const next = new Set(prev);
-          next.delete(userId);
-          return next;
-        });
-      });
-
-      newSocket.on('online_statuses', (statuses) => {
-        setOnlineUsers(prev => {
-          const next = new Set(prev);
-          Object.keys(statuses).forEach(id => {
-            if (statuses[id]) next.add(id);
-            else next.delete(id);
-          });
-          return next;
-        });
-      });
-
-      return () => {
-        newSocket.close();
-      };
-    } else {
-      if (socket) {
-        socket.close();
-        setSocket(null);
-      }
+    if (!user?.id) {
+      setSocket(null);
+      setIsConnected(false);
+      setOnlineUsers(new Set());
+      return;
     }
-  }, [user]);
+
+    const newSocket = io(import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000', {
+      auth: (cb) => {
+        cb({ token: localStorage.getItem('accessToken') });
+      },
+    });
+
+    setSocket(newSocket);
+    setIsConnected(newSocket.connected);
+
+    newSocket.on('connect', () => {
+      setIsConnected(true);
+    });
+
+    newSocket.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    newSocket.on('user_online', (userId) => {
+      setOnlineUsers(prev => {
+        const next = new Set(prev);
+        next.add(userId);
+        return next;
+      });
+    });
+
+    newSocket.on('user_offline', (userId) => {
+      setOnlineUsers(prev => {
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
+    });
+
+    newSocket.on('online_statuses', (statuses) => {
+      setOnlineUsers(prev => {
+        const next = new Set(prev);
+        Object.keys(statuses).forEach(id => {
+          if (statuses[id]) next.add(id);
+          else next.delete(id);
+        });
+        return next;
+      });
+    });
+
+    return () => {
+      newSocket.close();
+      setIsConnected(false);
+    };
+  }, [user?.id]);
 
   return (
-    <SocketContext.Provider value={{ socket, onlineUsers }}>
+    <SocketContext.Provider value={{ socket, onlineUsers, isConnected }}>
       {children}
     </SocketContext.Provider>
   );

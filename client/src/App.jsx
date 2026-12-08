@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
 import Navbar from './components/Navbar';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
@@ -23,6 +24,17 @@ import ProtectedRoute from './components/ProtectedRoute';
 function App() {
   return (
     <Router>
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: 'var(--color-card)',
+            color: 'var(--color-text-main)',
+            border: '1px solid var(--color-border)',
+            fontSize: '0.875rem',
+          },
+        }}
+      />
       <Routes>
         {/* Public Routes with Navbar */}
         <Route path="/" element={<><Navbar /><Landing /></>} />

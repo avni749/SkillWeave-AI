@@ -136,7 +136,16 @@ export default function TasksTab({ workspaceId, partner }) {
   };
 
   if (loading) {
-    return <div className="p-8 animate-pulse text-[var(--color-text-muted)]">Loading tasks...</div>;
+    return (
+      <div className="p-6 md:p-8 space-y-4 animate-pulse">
+        <div className="h-7 w-48 rounded bg-[var(--color-card-hover)]" />
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-20 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -145,9 +154,9 @@ export default function TasksTab({ workspaceId, partner }) {
       {/* Header & Stats */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white mb-2">Workspace Tasks</h2>
-          <div className="flex gap-4 text-sm font-medium">
-            <span className="text-[var(--color-text-muted)]">Total: <span className="text-white">{stats.total}</span></span>
+          <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-2">Workspace Tasks</h2>
+          <div className="flex flex-wrap gap-4 text-sm font-medium">
+            <span className="text-[var(--color-text-muted)]">Total: <span className="text-[var(--color-text-main)]">{stats.total}</span></span>
             <span className="text-yellow-500">Todo: {stats.todo}</span>
             <span className="text-blue-500">In Progress: {stats.inProgress}</span>
             <span className="text-[var(--color-success)]">Completed: {stats.completed}</span>
@@ -169,8 +178,8 @@ export default function TasksTab({ workspaceId, partner }) {
             onClick={() => setFilter(f)}
             className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
               filter === f 
-                ? 'bg-[var(--color-border)] text-white' 
-                : 'text-[var(--color-text-muted)] hover:bg-[var(--color-border)] hover:text-white'
+                ? 'bg-[var(--color-primary-600)] text-white' 
+                : 'text-[var(--color-text-muted)] hover:bg-[var(--color-card-hover)] hover:text-[var(--color-text-main)]'
             }`}
           >
             {f.replace('_', ' ')}
@@ -199,7 +208,7 @@ export default function TasksTab({ workspaceId, partner }) {
                   )}
                 </button>
                 <div>
-                  <h4 className={`font-bold text-sm mb-1 ${task.status === 'COMPLETED' ? 'line-through text-[var(--color-text-muted)]' : 'text-white'}`}>
+                  <h4 className={`font-bold text-sm mb-1 ${task.status === 'COMPLETED' ? 'line-through text-[var(--color-text-muted)]' : 'text-[var(--color-text-main)]'}`}>
                     {task.title}
                   </h4>
                   {task.description && (
@@ -213,14 +222,14 @@ export default function TasksTab({ workspaceId, partner }) {
                         task.status === 'COMPLETED' ? 'text-[var(--color-success)]' : task.status === 'IN_PROGRESS' ? 'text-blue-500' : 'text-yellow-500'
                       }`}
                     >
-                      <option value="TODO" className="bg-[var(--color-sidebar)] text-white">TODO</option>
-                      <option value="IN_PROGRESS" className="bg-[var(--color-sidebar)] text-white">IN PROGRESS</option>
-                      <option value="COMPLETED" className="bg-[var(--color-sidebar)] text-white">COMPLETED</option>
+                      <option value="TODO" className="bg-[var(--color-card)] text-[var(--color-text-main)]">TODO</option>
+                      <option value="IN_PROGRESS" className="bg-[var(--color-card)] text-[var(--color-text-main)]">IN PROGRESS</option>
+                      <option value="COMPLETED" className="bg-[var(--color-card)] text-[var(--color-text-main)]">COMPLETED</option>
                     </select>
                     
                     {task.assigneeId && (
-                      <span className="text-[var(--color-text-muted)] flex items-center gap-1 bg-[var(--color-background)] px-2 py-0.5 rounded-md border border-[var(--color-border)]">
-                        Assignee: <span className="text-white font-medium">{task.assigneeId === user.id ? 'You' : partner.name}</span>
+                      <span className="text-[var(--color-text-muted)] flex items-center gap-1 bg-[var(--color-base)] px-2 py-0.5 rounded-md border border-[var(--color-border)]">
+                        Assignee: <span className="text-[var(--color-text-main)] font-medium">{task.assigneeId === user.id ? 'You' : partner.name}</span>
                       </span>
                     )}
                   </div>
@@ -228,10 +237,10 @@ export default function TasksTab({ workspaceId, partner }) {
               </div>
 
               <div className="flex items-center gap-2 self-end md:self-center">
-                <button onClick={() => openEditModal(task)} className="p-2 text-[var(--color-text-muted)] hover:text-white transition-colors bg-[var(--color-background)] rounded-lg border border-[var(--color-border)]">
+                <button onClick={() => openEditModal(task)} className="p-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors bg-[var(--color-base)] rounded-lg border border-[var(--color-border)]">
                   <Edit2 className="w-4 h-4" />
                 </button>
-                <button onClick={() => handleDelete(task.id)} className="p-2 text-[var(--color-text-muted)] hover:text-red-400 transition-colors bg-[var(--color-background)] rounded-lg border border-[var(--color-border)]">
+                <button onClick={() => handleDelete(task.id)} className="p-2 text-[var(--color-text-muted)] hover:text-[var(--color-error)] transition-colors bg-[var(--color-base)] rounded-lg border border-[var(--color-border)]">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -246,8 +255,8 @@ export default function TasksTab({ workspaceId, partner }) {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[var(--color-card)] w-full max-w-md rounded-2xl border border-[var(--color-border)] shadow-xl overflow-hidden animate-scale-up">
             <div className="flex items-center justify-between p-4 border-b border-[var(--color-border)]">
-              <h3 className="font-bold text-white text-lg">{editTask ? 'Edit Task' : 'Create Task'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-[var(--color-text-muted)] hover:text-white transition-colors">
+              <h3 className="font-bold text-[var(--color-text-main)] text-lg">{editTask ? 'Edit Task' : 'Create Task'}</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -258,7 +267,7 @@ export default function TasksTab({ workspaceId, partner }) {
                   type="text"
                   value={formData.title}
                   onChange={e => setFormData({...formData, title: e.target.value})}
-                  className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                  className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   placeholder="Task title"
                   autoFocus
                 />
@@ -268,7 +277,7 @@ export default function TasksTab({ workspaceId, partner }) {
                 <textarea
                   value={formData.description}
                   onChange={e => setFormData({...formData, description: e.target.value})}
-                  className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)] min-h-[80px]"
+                  className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)] min-h-[80px]"
                   placeholder="Optional description"
                 />
               </div>
@@ -278,7 +287,7 @@ export default function TasksTab({ workspaceId, partner }) {
                   <select
                     value={formData.status}
                     onChange={e => setFormData({...formData, status: e.target.value})}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="TODO">TODO</option>
                     <option value="IN_PROGRESS">IN PROGRESS</option>
@@ -290,7 +299,7 @@ export default function TasksTab({ workspaceId, partner }) {
                   <select
                     value={formData.assigneeId}
                     onChange={e => setFormData({...formData, assigneeId: e.target.value})}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="">Unassigned</option>
                     <option value={user.id}>You ({user.name})</option>
@@ -299,10 +308,10 @@ export default function TasksTab({ workspaceId, partner }) {
                 </div>
               </div>
               <div className="pt-4 flex justify-end gap-3">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-lg font-bold text-sm text-[var(--color-text-muted)] hover:text-white transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-lg font-bold text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[var(--color-primary-500)] hover:bg-[var(--color-primary-600)] text-white rounded-lg font-bold text-sm transition-colors">
+                <button type="submit" className="px-4 py-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white rounded-lg font-bold text-sm transition-colors">
                   {editTask ? 'Save Changes' : 'Create Task'}
                 </button>
               </div>

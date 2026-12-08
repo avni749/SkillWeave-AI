@@ -1,94 +1,263 @@
 @import "tailwindcss";
 
-/* Tailwind v4 - using standard CSS variables for dynamic theming */
+/* Tailwind v4 - standard CSS variables for dynamic theming */
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* LIGHT MODE PALETTE */
-  --color-base: #F7F7F3;
+  color-scheme: light;
+  /* LIGHT MODE PALETTE — Warm Paper & Graphite */
+  --color-base: #F6F6F2;
+  --color-background: #F6F6F2;
   --color-sidebar: #FFFFFF;
   --color-card: #FFFFFF;
-  --color-card-hover: #F1F3EF;
-  --color-border: #E3E7E3;
+  --color-card-hover: #EFEFEA;
+  --color-border: #EAEBE6;
+  --color-border-strong: #CBD5E1;
 
-  --color-text-main: #172A2A;
-  --color-text-muted: #60706F;
-  --color-text-light: #87918F;
+  --color-text-main: #0F172A;
+  --color-text: #0F172A;
+  --color-text-secondary: #1E293B;
+  --color-text-muted: #475569;
+  --color-text-light: #64748B;
 
-  --color-primary-400: #3E7C6D;
-  --color-primary-500: #174C45;
-  --color-primary-600: #123C37;
-  --color-primary-700: #0F3225;
-  
-  --color-accent-400: #3E7C6D;
-  --color-accent-500: #174C45;
+  /* Light Mode form tokens */
+  --color-input-bg: #FFFFFF;
+  --color-input-text: #0F172A;
+  --color-input-placeholder: #64748B;
+  --color-input-border: #CBD5E1;
+  --color-input-focus-border: #0D9488;
+  --color-input-focus-ring: rgba(13, 148, 136, 0.16);
+
+  --color-primary-400: #0F766E;
+  --color-primary-500: #0D5C56;
+  --color-primary-600: #0A4641;
+  --color-primary-700: #073330;
+
+  --color-accent-400: #C25E2A;
+  --color-accent-500: #A34B1E;
 
   /* State colors */
-  --color-success: #3E7C6D;
-  --color-success-bg: #E3F0EA;
-  
-  --color-warning: #C98A3D;
-  --color-warning-bg: #FAF0DF;
-  
-  --color-error: #D9534F;
-  --color-error-bg: #F8E8E5;
-  
-  --color-info: #5A7480;
-  --color-info-bg: #E9EEF0;
+  --color-success: #15803D;
+  --color-success-bg: #E6F4EA;
+
+  --color-warning: #B45309;
+  --color-warning-bg: #FEF3C7;
+
+  --color-error: #B91C1C;
+  --color-error-bg: #FEE2E2;
+
+  --color-info: #0369A1;
+  --color-info-bg: #E0F2FE;
 }
 
 .dark {
-  /* DARK MODE PALETTE (Emerald Dark) */
-  --color-base: #061416;
-  --color-sidebar: #081B1E;
-  --color-card: #0B2225;
-  --color-card-hover: #102B2E;
-  --color-border: #18383A;
+  color-scheme: dark;
+  /* DARK MODE PALETTE — Obsidian Studio & Mint Signal */
+  --color-base: #0B1112;
+  --color-background: #0B1112;
+  --color-sidebar: #0F1718;
+  --color-card: #131E20;
+  --color-card-hover: #192729;
+  --color-border: #1B292C;
+  --color-border-strong: #2A3F44;
 
-  --color-text-main: #F2F7F6;
-  --color-text-muted: #9BAEAD;
-  --color-text-light: #718584;
+  --color-text-main: #EDF2F1;
+  --color-text: #EDF2F1;
+  --color-text-secondary: #C5D2D0;
+  --color-text-muted: #8A9E9B;
+  --color-text-light: #637674;
 
-  --color-primary-400: #49D7B4;
-  --color-primary-500: #36C7A5;
-  --color-primary-600: #123F3A;
-  --color-primary-700: #0D2B28;
-  
-  --color-accent-400: #49D7B4;
-  --color-accent-500: #36C7A5;
+  --color-primary-400: #4AD7B6;
+  --color-primary-500: #2EC4A1;
+  --color-primary-600: #146C5B;
+  --color-primary-700: #0F4F43;
 
-  --color-success: #36C7A5;
-  --color-success-bg: #123F3A;
-  
-  --color-warning: #F0A33B;
-  --color-warning-bg: #3A2A16;
-  
-  --color-error: #D9534F;
-  --color-error-bg: #3A1C20;
-  
-  --color-info: #9BAEAD;
-  --color-info-bg: #102B2E;
+  --color-accent-400: #F08A5D;
+  --color-accent-500: #E07043;
+
+  --color-success: #34D399;
+  --color-success-bg: #0D332B;
+
+  --color-warning: #FBBF24;
+  --color-warning-bg: #332611;
+
+  --color-error: #F87171;
+  --color-error-bg: #38171A;
+
+  --color-info: #38BDF8;
+  --color-info-bg: #0F293A;
 }
 
 @theme {
-  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: var(--color-base);
     color: var(--color-text-main);
-    font-family: 'DM Sans', system-ui, sans-serif;
-    transition: background-color 0.3s ease, color 0.3s ease;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-primary-500);
+    outline-offset: 2px;
+  }
+
+  html:not(.dark) h1,
+  html:not(.dark) h2,
+  html:not(.dark) h3,
+  html:not(.dark) h4,
+  html:not(.dark) h5,
+  html:not(.dark) h6 {
+    color: var(--color-text-main);
+  }
+
+  html:not(.dark) label {
+    color: var(--color-text-main);
+  }
+}
+
+/* Light Mode form controls, placeholders, focus rings, selection & autofill */
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+html:not(.dark) textarea,
+html:not(.dark) select:not(.bg-transparent) {
+  color: var(--color-input-text);
+  caret-color: var(--color-input-text);
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not(.bg-transparent),
+html:not(.dark) textarea:not(.bg-transparent),
+html:not(.dark) select:not(.bg-transparent) {
+  background-color: var(--color-input-bg);
+  border: 1px solid var(--color-input-border);
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not(.bg-transparent):disabled,
+html:not(.dark) textarea:not(.bg-transparent):disabled,
+html:not(.dark) select:not(.bg-transparent):disabled {
+  background-color: #f8fafc;
+  color: #475569;
+  border-color: #e2e8f0;
+}
+
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: var(--color-input-placeholder);
+  opacity: 1;
+}
+
+html:not(.dark) input::selection,
+html:not(.dark) textarea::selection {
+  background-color: #ccfbf1;
+  color: #0f172a;
+}
+
+html:not(.dark) select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not(.bg-transparent):focus,
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not(.bg-transparent):focus-visible,
+html:not(.dark) textarea:not(.bg-transparent):focus,
+html:not(.dark) textarea:not(.bg-transparent):focus-visible,
+html:not(.dark) select:not(.bg-transparent):focus,
+html:not(.dark) select:not(.bg-transparent):focus-visible,
+html:not(.dark) .light-input-surface:focus-within {
+  border-color: var(--color-input-focus-border);
+  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
+  outline: none;
+}
+
+html:not(.dark) .light-input-surface {
+  background-color: var(--color-input-bg);
+  border-color: var(--color-input-border);
+}
+
+html:not(.dark) input:-webkit-autofill,
+html:not(.dark) input:-webkit-autofill:hover,
+html:not(.dark) input:-webkit-autofill:focus,
+html:not(.dark) textarea:-webkit-autofill,
+html:not(.dark) textarea:-webkit-autofill:hover,
+html:not(.dark) textarea:-webkit-autofill:focus,
+html:not(.dark) select:-webkit-autofill,
+html:not(.dark) select:-webkit-autofill:hover,
+html:not(.dark) select:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-input-text);
+  caret-color: var(--color-input-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-input-bg) inset;
+  box-shadow: 0 0 0 1000px var(--color-input-bg) inset;
+  border-color: var(--color-input-border);
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+html:not(.dark) input:-webkit-autofill:focus,
+html:not(.dark) textarea:-webkit-autofill:focus,
+html:not(.dark) select:-webkit-autofill:focus {
+  border-color: var(--color-input-focus-border);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-input-bg) inset, 0 0 0 3px var(--color-input-focus-ring);
+  box-shadow: 0 0 0 1000px var(--color-input-bg) inset, 0 0 0 3px var(--color-input-focus-ring);
+}
+
+/* Preserve Dark Mode autofill readability without changing dark palette */
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark textarea:-webkit-autofill:hover,
+.dark textarea:-webkit-autofill:focus,
+.dark select:-webkit-autofill,
+.dark select:-webkit-autofill:hover,
+.dark select:-webkit-autofill:focus {
+  -webkit-text-fill-color: #EDF2F1;
+  caret-color: #EDF2F1;
+  -webkit-box-shadow: 0 0 0 1000px #0B1112 inset;
+  box-shadow: 0 0 0 1000px #0B1112 inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 @layer utilities {
   .animate-fade-in-up {
-    animation: fadeInUp 200ms ease-out forwards;
+    animation: fadeInUp 180ms ease-out forwards;
+  }
+  .animate-fade-in {
+    animation: fadeIn 180ms ease-out forwards;
+  }
+  .animate-scale-up {
+    animation: scaleUp 160ms ease-out forwards;
   }
   .animate-pulse-slow {
     animation: pulseSlow 3s ease-in-out infinite;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }
 
@@ -103,11 +272,42 @@
   }
 }
 
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @keyframes pulseSlow {
   0%, 100% {
     opacity: 1;
   }
   50% {
     opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

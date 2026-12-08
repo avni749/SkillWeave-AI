@@ -66,10 +66,10 @@ export default function TeamTasks({ roomId, members }) {
   const renderTaskCard = (task) => (
     <div key={task.id} className="bg-[var(--color-card)] p-4 rounded-xl border border-[var(--color-border)] hover:border-[var(--color-primary-500)] hover:shadow-md transition-all duration-200 group flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
-        <h4 className={`text-sm font-bold ${task.status === 'COMPLETED' ? 'line-through text-[var(--color-text-muted)]' : 'text-white'}`}>
+        <h4 className={`text-sm font-bold ${task.status === 'COMPLETED' ? 'line-through text-[var(--color-text-muted)]' : 'text-[var(--color-text-main)]'}`}>
           {task.title}
         </h4>
-        <button className="text-[var(--color-text-muted)] hover:text-white opacity-0 group-hover:opacity-100 transition-opacity">
+        <button className="text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] opacity-0 group-hover:opacity-100 transition-opacity">
           <MoreHorizontal className="w-4 h-4" />
         </button>
       </div>
@@ -85,7 +85,7 @@ export default function TeamTasks({ roomId, members }) {
               {task.assignee.profile?.profilePicture ? (
                 <img src={task.assignee.profile.profilePicture} alt="" className="w-5 h-5 rounded-full object-cover border border-[var(--color-border)]" />
               ) : (
-                <div className="w-5 h-5 bg-[var(--color-sidebar)] rounded-full flex items-center justify-center text-[10px] text-white border border-[var(--color-border)] font-bold">
+                <div className="w-5 h-5 bg-[var(--color-primary-500)]/15 rounded-full flex items-center justify-center text-[10px] text-[var(--color-primary-500)] border border-[var(--color-border)] font-bold">
                   {task.assignee.name.charAt(0)}
                 </div>
               )}
@@ -121,7 +121,7 @@ export default function TeamTasks({ roomId, members }) {
     <div className="space-y-6">
       <div className="flex justify-between items-center bg-[var(--color-card)] p-4 rounded-xl border border-[var(--color-border)]">
         <div>
-          <h3 className="text-lg font-bold text-white tracking-tight">Project Tasks</h3>
+          <h3 className="text-lg font-bold text-[var(--color-text-main)] tracking-tight">Project Tasks</h3>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">Manage and track your team's work</p>
         </div>
         <button 
@@ -135,7 +135,7 @@ export default function TeamTasks({ roomId, members }) {
       {showCreate && (
         <form onSubmit={handleCreate} className="bg-[var(--color-card)] p-5 rounded-xl border border-[var(--color-border)] space-y-4 shadow-md animate-fade-in-up">
           <div className="flex justify-between items-center mb-2">
-            <h4 className="text-sm font-bold text-white uppercase tracking-wider">Create Task</h4>
+            <h4 className="text-sm font-bold text-[var(--color-text-main)] uppercase tracking-wider">Create Task</h4>
           </div>
           <div>
             <label className="block text-[10px] font-bold text-[var(--color-text-muted)] mb-1 uppercase tracking-wider">Title</label>
@@ -144,7 +144,7 @@ export default function TeamTasks({ roomId, members }) {
               placeholder="What needs to be done?" 
               required
               value={title} onChange={e => setTitle(e.target.value)}
-              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-white focus:border-[var(--color-primary-500)] focus:outline-none"
+              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-main)] focus:border-[var(--color-primary-500)] focus:outline-none"
             />
           </div>
           <div>
@@ -152,14 +152,14 @@ export default function TeamTasks({ roomId, members }) {
             <textarea 
               placeholder="Add details..." 
               value={description} onChange={e => setDescription(e.target.value)}
-              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-white focus:border-[var(--color-primary-500)] focus:outline-none min-h-[80px]"
+              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-main)] focus:border-[var(--color-primary-500)] focus:outline-none min-h-[80px]"
             />
           </div>
           <div>
             <label className="block text-[10px] font-bold text-[var(--color-text-muted)] mb-1 uppercase tracking-wider">Assign To</label>
             <select 
               value={assigneeId} onChange={e => setAssigneeId(e.target.value)}
-              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-white focus:border-[var(--color-primary-500)] focus:outline-none"
+              className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-sm text-[var(--color-text-main)] focus:border-[var(--color-primary-500)] focus:outline-none"
             >
               <option value="">Unassigned</option>
               {members.map(m => (
@@ -168,8 +168,8 @@ export default function TeamTasks({ roomId, members }) {
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs font-bold text-[var(--color-text-muted)] hover:text-white transition-colors">Cancel</button>
-            <button type="submit" className="px-4 py-2 text-xs font-bold bg-[var(--color-sidebar)] border border-[var(--color-border)] hover:bg-[var(--color-border)] text-white rounded-lg transition-colors">Create Task</button>
+            <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-xs font-bold text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">Cancel</button>
+            <button type="submit" className="px-4 py-2 text-xs font-bold bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white rounded-lg transition-colors">Create Task</button>
           </div>
         </form>
       )}

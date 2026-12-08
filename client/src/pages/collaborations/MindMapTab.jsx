@@ -129,8 +129,9 @@ export default function MindMapTab({ workspaceId }) {
 
   if (loading) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--color-primary-500)]"></div>
+      <div className="p-6 space-y-4 animate-pulse">
+        <div className="h-7 w-44 rounded bg-[var(--color-card-hover)]" />
+        <div className="h-56 rounded-xl bg-[var(--color-base)] border border-[var(--color-border)]" />
       </div>
     );
   }
@@ -139,12 +140,12 @@ export default function MindMapTab({ workspaceId }) {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-white">Project Mind Map</h2>
+          <h2 className="text-2xl font-bold text-[var(--color-text-main)]">Project Mind Map</h2>
           <p className="text-[var(--color-text-muted)] text-sm">Visualize project structure and organize tasks.</p>
         </div>
       </div>
 
-      <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl p-6 overflow-x-auto">
+      <div className="bg-[var(--color-base)] border border-[var(--color-border)] rounded-xl p-6 overflow-x-auto">
         {tree.length === 0 ? (
           <div className="text-center py-8">
             <p className="text-sm text-[var(--color-text-muted)]">No project structure yet.</p>
@@ -166,12 +167,12 @@ export default function MindMapTab({ workspaceId }) {
 
       {isFormOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] rounded-xl w-full max-w-md p-6 shadow-2xl">
+          <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl w-full max-w-md p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-white">
+              <h3 className="text-lg font-bold text-[var(--color-text-main)]">
                 {formMode === 'CREATE' ? 'Add Node' : 'Edit Node'}
               </h3>
-              <button onClick={() => setIsFormOpen(false)} className="text-[var(--color-text-muted)] hover:text-white">
+              <button onClick={() => setIsFormOpen(false)} className="text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -183,7 +184,7 @@ export default function MindMapTab({ workspaceId }) {
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                  className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   placeholder="e.g. Authentication"
                   required
                 />
@@ -195,7 +196,7 @@ export default function MindMapTab({ workspaceId }) {
                   <select
                     value={formData.type}
                     onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="TASK">Task</option>
                     <option value="ISSUE">Issue</option>
@@ -213,7 +214,7 @@ export default function MindMapTab({ workspaceId }) {
                   <select
                     value={formData.parentId || ''}
                     onChange={(e) => setFormData({ ...formData, parentId: e.target.value || null })}
-                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-white focus:outline-none focus:border-[var(--color-primary-500)]"
+                    className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-4 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="">-- No Parent (Root Level) --</option>
                     {nodes.filter(n => n.id !== formData.id).map(n => (
@@ -224,7 +225,7 @@ export default function MindMapTab({ workspaceId }) {
               )}
 
               <div className="flex justify-end gap-3 mt-6">
-                <button type="button" onClick={() => setIsFormOpen(false)} className="px-4 py-2 rounded-lg text-sm font-medium text-[var(--color-text-muted)] hover:text-white transition-colors">
+                <button type="button" onClick={() => setIsFormOpen(false)} className="px-4 py-2 rounded-lg text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors">
                   Cancel
                 </button>
                 <button type="submit" className="px-4 py-2 bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2">
@@ -275,21 +276,21 @@ function TreeNode({ node, onAdd, onEdit, onDelete, depth = 0 }) {
         </button>
 
         {/* Node Card */}
-        <div className="flex items-center bg-[var(--color-background)] border border-[var(--color-border)] rounded-lg p-2 pr-3 shadow-sm hover:border-[var(--color-primary-500)] transition-colors min-w-[200px]">
+        <div className="flex items-center bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg p-2 pr-3 shadow-sm hover:border-[var(--color-primary-500)] transition-colors min-w-[200px]">
           <div className={`p-1.5 rounded-md ${bg} ${color} mr-3`}>
             <TypeIcon className="w-4 h-4" />
           </div>
           <div className="flex-1 mr-4">
-            <h4 className="text-sm font-bold text-white line-clamp-1">{node.title}</h4>
+            <h4 className="text-sm font-bold text-[var(--color-text-main)] line-clamp-1">{node.title}</h4>
             <div className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider">{node.type}</div>
           </div>
           
           {/* Actions (visible on hover) */}
           <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
-            <button onClick={() => onAdd(node.id)} className="p-1 hover:bg-[var(--color-sidebar)] rounded text-[var(--color-text-muted)] hover:text-[var(--color-primary-400)] transition-colors" title="Add Child">
+            <button onClick={() => onAdd(node.id)} className="p-1 hover:bg-[var(--color-card-hover)] rounded text-[var(--color-text-muted)] hover:text-[var(--color-primary-500)] transition-colors" title="Add Child">
               <Plus className="w-3.5 h-3.5" />
             </button>
-            <button onClick={() => onEdit(node)} className="p-1 hover:bg-[var(--color-sidebar)] rounded text-[var(--color-text-muted)] hover:text-white transition-colors" title="Edit Node">
+            <button onClick={() => onEdit(node)} className="p-1 hover:bg-[var(--color-card-hover)] rounded text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors" title="Edit Node">
               <Edit2 className="w-3.5 h-3.5" />
             </button>
             {node.type !== 'ROOT' && (

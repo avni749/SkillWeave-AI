@@ -167,30 +167,55 @@ const EditProfile = () => {
 
   if (loading) {
     return (
-      <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[var(--color-primary-500)]" />
+      <div className="max-w-3xl mx-auto pb-12">
+        <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] overflow-hidden">
+          <div className="px-6 py-5 border-b border-[var(--color-border)] bg-[var(--color-sidebar)]">
+            <h1 className="text-xl font-bold text-[var(--color-text-main)]">Edit Profile</h1>
+            <p className="text-xs text-[var(--color-text-muted)] mt-1">
+              Loading your developer profile details...
+            </p>
+          </div>
+          <div className="p-6 space-y-6 animate-pulse">
+            <div className="flex items-center gap-6 pb-6 border-b border-[var(--color-border)]">
+              <div className="h-20 w-20 rounded-full bg-[var(--color-card-hover)] shrink-0" />
+              <div className="space-y-2 flex-1">
+                <div className="h-4 w-32 rounded bg-[var(--color-card-hover)]" />
+                <div className="h-8 w-28 rounded-lg bg-[var(--color-card-hover)]" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="md:col-span-2 h-10 rounded-lg bg-[var(--color-card-hover)]" />
+              <div className="md:col-span-2 h-24 rounded-lg bg-[var(--color-card-hover)]" />
+              <div className="h-10 rounded-lg bg-[var(--color-card-hover)]" />
+              <div className="h-10 rounded-lg bg-[var(--color-card-hover)]" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="bg-[var(--color-card)] rounded-xl shadow-sm border border-[var(--color-border)] overflow-hidden">
-        <div className="px-6 py-5 border-b border-[var(--color-border)] bg-[var(--color-base)]">
-          <h2 className="text-xl font-bold text-white">
+    <div className="max-w-3xl mx-auto pb-12">
+      <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--color-border)] bg-[var(--color-sidebar)]">
+          <h1 className="text-xl font-bold text-[var(--color-text-main)]">
             {isNew ? 'Create Your Profile' : 'Edit Profile'}
-          </h2>
+          </h1>
+          <p className="text-xs text-[var(--color-text-muted)] mt-1">
+            Keep your technical skills, GitHub handle, and collaboration preferences up to date.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {error && (
-            <div className="bg-red-500/10 text-red-400 p-3 rounded-lg border border-red-500/20 text-sm">
+            <div className="bg-[var(--color-error-bg)] text-[var(--color-error)] p-3 rounded-lg border border-[var(--color-error)]/30 text-sm">
               {error}
             </div>
           )}
 
           <div className="flex flex-col sm:flex-row items-center gap-6 pb-6 border-b border-[var(--color-border)]">
-            <div className="h-24 w-24 rounded-full bg-indigo-500/10 text-[var(--color-primary-500)] flex items-center justify-center text-4xl font-bold border border-indigo-500/20 overflow-hidden flex-shrink-0">
+            <div className="h-20 w-20 rounded-full bg-[var(--color-primary-500)]/15 text-[var(--color-primary-500)] flex items-center justify-center text-3xl font-bold border border-[var(--color-border)] overflow-hidden shrink-0">
               {profilePicture ? (
                 <img src={profilePicture} alt="Profile" className="h-full w-full object-cover" />
               ) : (
@@ -236,7 +261,7 @@ const EditProfile = () => {
                 value={formData.targetRole}
                 onChange={handleChange}
                 placeholder="e.g. Full Stack Developer"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -248,7 +273,7 @@ const EditProfile = () => {
                 onChange={handleChange}
                 rows="4"
                 placeholder="Tell the community about yourself..."
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               ></textarea>
             </div>
 
@@ -262,7 +287,7 @@ const EditProfile = () => {
                 value={formData.skillsString}
                 onChange={handleChange}
                 placeholder="e.g. React, Node.js, Python"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -274,7 +299,7 @@ const EditProfile = () => {
                 value={formData.location}
                 onChange={handleChange}
                 placeholder="City, Country"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -286,7 +311,7 @@ const EditProfile = () => {
                 value={formData.githubUsername}
                 onChange={handleChange}
                 placeholder="johndoe"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -298,7 +323,7 @@ const EditProfile = () => {
                 value={formData.education}
                 onChange={handleChange}
                 placeholder="University or Degree"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -310,7 +335,7 @@ const EditProfile = () => {
                 value={formData.experience}
                 onChange={handleChange}
                 placeholder="e.g. 3 years as Frontend Dev"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -322,7 +347,7 @@ const EditProfile = () => {
                 value={formData.linkedinUrl}
                 onChange={handleChange}
                 placeholder="https://linkedin.com/in/..."
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -334,13 +359,13 @@ const EditProfile = () => {
                 value={formData.portfolioUrl}
                 onChange={handleChange}
                 placeholder="https://..."
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
             
             {/* Collaboration Preferences Section */}
             <div className="md:col-span-2 pt-4 mt-2 border-t border-[var(--color-border)]">
-              <h3 className="text-lg font-bold text-white mb-4">Collaboration Preferences</h3>
+              <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4">Collaboration Preferences</h3>
             </div>
 
             <div className="md:col-span-2">
@@ -353,7 +378,7 @@ const EditProfile = () => {
                 value={formData.topicsString}
                 onChange={handleChange}
                 placeholder="e.g. Backend Development, Web Development"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
 
@@ -367,7 +392,7 @@ const EditProfile = () => {
                 value={formData.domainsString}
                 onChange={handleChange}
                 placeholder="e.g. FinTech, Healthcare, E-commerce"
-                className="w-full px-3 py-2 border border-[var(--color-border)] rounded-lg focus:ring-primary-500 focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-white placeholder-[var(--color-text-muted)]"
+                className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
             </div>
           </div>

@@ -28,35 +28,47 @@ const CreatePost = ({ onPostCreated }) => {
   };
 
   return (
-    <div className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] mb-8 overflow-hidden group">
+    <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] mb-6 overflow-hidden group">
       <form onSubmit={handleSubmit} className="flex flex-col">
-        <div className="flex gap-4 p-5">
-          <div className="h-10 w-10 flex-shrink-0 rounded-full flex items-center justify-center font-bold text-lg overflow-hidden bg-[var(--color-sidebar)] text-[var(--color-primary-400)] border border-[var(--color-border)] shadow-sm">
+        <div className="flex gap-3.5 p-5">
+          <div className="h-10 w-10 shrink-0 rounded-full flex items-center justify-center font-bold text-base overflow-hidden bg-[var(--color-primary-500)]/15 text-[var(--color-primary-500)] border border-[var(--color-border)]">
             {user?.profile?.profilePicture ? (
-              <img src={user.profile.profilePicture} alt="Profile" className="h-full w-full object-cover" />
+              <img
+                src={user.profile.profilePicture}
+                alt={user?.name || 'Profile'}
+                className="h-full w-full object-cover"
+              />
             ) : (
               user?.name?.charAt(0) || 'U'
             )}
           </div>
-          <div className="flex-1 mt-1">
+          <div className="flex-1 mt-0.5">
             <textarea
-              className="w-full bg-transparent text-white border-none resize-none outline-none placeholder-[var(--color-text-muted)] text-sm focus:ring-0 min-h-[60px]"
-              placeholder="What are you working on?"
+              className="w-full bg-transparent text-[var(--color-text-main)] border-none resize-none outline-none placeholder-[var(--color-text-light)] text-sm focus:ring-0 min-h-[68px]"
+              placeholder="Share what you're building, learning, or shipping..."
               value={content}
               onChange={(e) => setContent(e.target.value)}
               disabled={loading}
-            ></textarea>
-            {error && <p className="text-[var(--color-error)] text-xs mt-2 font-medium">{error}</p>}
+            />
+            {error && (
+              <p className="text-[var(--color-error)] text-xs mt-2 font-medium">{error}</p>
+            )}
           </div>
         </div>
-        <div className="bg-[var(--color-sidebar)]/50 px-5 py-3 border-t border-[var(--color-border)] flex justify-between items-center opacity-70 group-focus-within:opacity-100 transition-opacity">
-          <p className="text-[10px] text-[var(--color-text-muted)] font-bold uppercase tracking-wider hidden sm:block">Markdown is supported</p>
+        <div className="bg-[var(--color-base)]/60 px-5 py-3 border-t border-[var(--color-border)] flex justify-between items-center">
+          <p className="font-mono text-[11px] text-[var(--color-text-muted)] hidden sm:block">
+            Share progress with your network
+          </p>
           <button
             type="submit"
             disabled={loading || !content.trim()}
-            className="bg-[var(--color-primary-600)] text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-[var(--color-primary-500)] transition-colors flex items-center gap-2 disabled:opacity-50 ml-auto border border-[var(--color-border)] shadow-sm"
+            className="bg-[var(--color-primary-600)] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[var(--color-primary-500)] transition-colors flex items-center gap-2 disabled:opacity-50 ml-auto"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
             Publish
           </button>
         </div>

@@ -37,7 +37,7 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
   return (
     <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] p-6">
       <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg font-bold text-white">Team Members</h3>
+        <h3 className="text-lg font-bold text-[var(--color-text-main)]">Team Members</h3>
         {isOwner && (
           <button 
             onClick={() => {
@@ -54,7 +54,7 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
       {showAdd && (
         <div className="mb-4 p-3 bg-[var(--color-base)] rounded-xl border border-[var(--color-border)] flex gap-2">
           <select 
-            className="flex-1 bg-[var(--color-card)] border border-[var(--color-border)] text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-[var(--color-primary-500)]"
+            className="flex-1 bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-main)] text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-[var(--color-primary-500)]"
             value={selectedUserId}
             onChange={e => setSelectedUserId(e.target.value)}
           >
@@ -97,7 +97,7 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
               </div>
               <div className="flex-grow min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-white truncate group-hover:text-[var(--color-primary-400)] transition-colors">
+                  <p className="text-sm font-medium text-[var(--color-text-main)] truncate group-hover:text-[var(--color-primary-500)] transition-colors">
                     {member.user.name}
                   </p>
                   {isRoomOwner && <Shield className="w-3.5 h-3.5 text-[var(--color-primary-500)]" title="Room Owner" />}
