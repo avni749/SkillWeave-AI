@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Send } from 'lucide-react';
 import api from '../../services/api';
 import { useSocket } from '../../context/SocketContext';
@@ -13,20 +13,37 @@ export default function TeamChat({ roomId }) {
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
 
+  const scrollToBottom = useCallback(() => {
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  }, []);
+
   useEffect(() => {
-    fetchMessages();
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get(`/collaborations/${roomId}/messages`);
+        if (!active) return;
+        setMessages(data);
+        scrollToBottom();
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+
     if (socket) {
       socket.emit('join_team_room', roomId);
 
       const handleReceive = (message) => {
         if (message.roomId === roomId) {
-          setMessages(prev => [...prev, message]);
+          setMessages(prev => (prev.some(m => m.id === message.id) ? prev : [...prev, message]));
           scrollToBottom();
         }
       };
 
       const handleTyping = ({ roomId: rId, userId }) => {
-        if (rId === roomId && userId !== user.id) {
+        if (rId === roomId && userId !== user?.id) {
           setTypingUsers(prev => {
             const next = new Set(prev);
             next.add(userId);
@@ -50,29 +67,18 @@ export default function TeamChat({ roomId }) {
       socket.on('team_stop_typing', handleStopTyping);
 
       return () => {
+        active = false;
         socket.emit('leave_team_room', roomId);
         socket.off('receive_team_message', handleReceive);
         socket.off('team_typing', handleTyping);
         socket.off('team_stop_typing', handleStopTyping);
       };
     }
-  }, [roomId, socket]);
 
-  const fetchMessages = async () => {
-    try {
-      const { data } = await api.get(`/collaborations/${roomId}/messages`);
-      setMessages(data);
-      scrollToBottom();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 100);
-  };
+    return () => {
+      active = false;
+    };
+  }, [roomId, socket, user?.id, scrollToBottom]);
 
   const handleTyping = () => {
     if (socket) {
@@ -105,7 +111,7 @@ export default function TeamChat({ roomId }) {
       
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((msg, i) => {
-          const isOwn = msg.senderId === user.id;
+          const isOwn = msg.senderId === user?.id;
           const showAvatar = !isOwn && (i === 0 || messages[i - 1].senderId !== msg.senderId);
           
           return (
@@ -113,11 +119,11 @@ export default function TeamChat({ roomId }) {
               {!isOwn && (
                 <div className="w-8 shrink-0">
                   {showAvatar && (
-                    msg.sender.profile?.profilePicture ? (
+                    msg.sender?.profile?.profilePicture ? (
                       <img src={msg.sender.profile.profilePicture} alt="" className="w-8 h-8 rounded-full object-cover" />
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-[var(--color-primary-600)] flex items-center justify-center text-xs font-bold text-white">
-                        {msg.sender.name.charAt(0)}
+                        {msg.sender?.name?.charAt(0) || 'U'}
                       </div>
                     )
                   )}
@@ -125,7 +131,7 @@ export default function TeamChat({ roomId }) {
               )}
               
               <div className={`max-w-[70%] ${isOwn ? 'items-end' : 'items-start'} flex flex-col`}>
-                {!isOwn && showAvatar && <span className="text-[10px] text-[var(--color-text-muted)] ml-1 mb-1">{msg.sender.name}</span>}
+                {!isOwn && showAvatar && <span className="text-[10px] text-[var(--color-text-muted)] ml-1 mb-1">{msg.sender?.name || 'Member'}</span>}
                 <div 
                   className={`px-4 py-2 rounded-2xl text-sm ${
                     isOwn 

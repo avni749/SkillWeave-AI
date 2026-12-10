@@ -6,32 +6,45 @@ import { profileSchema } from '../validators/profileValidator.js';
 import {
   escapeRegex,
   formatDoc,
+  getZodErrorMessage,
   loadUserSkillsMap,
   loadUsersWithProfilesMap,
+  upsertNamedEntity,
 } from '../utils/dbHelpers.js';
 
 const syncUserSkills = async (userId, skills) => {
-  await UserSkill.deleteMany({ userId });
-  if (!Array.isArray(skills) || skills.length === 0) return;
+  if (!Array.isArray(skills) || skills.length === 0) {
+    await UserSkill.deleteMany({ userId });
+    return;
+  }
 
   const seenSkillIds = new Set();
+  const seenSkillNamesLower = new Set();
+  const userSkillsToInsert = [];
+
   for (const skill of skills) {
-    const skillName = skill.name.trim();
-    const skillRecord = await Skill.findOneAndUpdate(
-      { name: skillName },
-      { $setOnInsert: { name: skillName } },
-      { upsert: true, returnDocument: 'after' }
-    ).lean();
+    const skillName = String(skill?.name || '').trim();
+    const skillNameLower = skillName.toLowerCase();
+    if (!skillName || seenSkillNamesLower.has(skillNameLower)) continue;
+    seenSkillNamesLower.add(skillNameLower);
+
+    const skillRecord = await upsertNamedEntity(Skill, skillName);
+    if (!skillRecord) continue;
 
     const skillId = String(skillRecord._id);
     if (seenSkillIds.has(skillId)) continue;
     seenSkillIds.add(skillId);
 
-    await UserSkill.create({
+    userSkillsToInsert.push({
       userId,
       skillId,
       level: skill.level || 'Beginner',
     });
+  }
+
+  await UserSkill.deleteMany({ userId });
+  if (userSkillsToInsert.length > 0) {
+    await UserSkill.insertMany(userSkillsToInsert);
   }
 };
 
@@ -58,7 +71,7 @@ export const createProfile = async (req, res) => {
     res.status(201).json({ success: true, profile: formatDoc(profileDoc) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'Profile already exists' });
@@ -110,7 +123,7 @@ export const updateProfile = async (req, res) => {
     const updatedDoc = await Profile.findOneAndUpdate(
       { userId },
       { $set: profileData },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     if (skills) {
@@ -133,7 +146,13 @@ export const updateProfile = async (req, res) => {
     res.status(200).json({ success: true, profile: updatedProfile });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'Concurrent profile update conflict, please retry' });
     }
     console.error('Update Profile Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -172,7 +191,7 @@ export const searchProfiles = async (req, res) => {
   try {
     const { name, skills, targetRole, page = 1, limit = 10 } = req.query;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const take = Math.max(1, parseInt(limit, 10) || 10);
+    const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * take;
 
     const query = {};
@@ -265,12 +284,12 @@ export const updateAvatar = async (req, res) => {
       await Profile.findOneAndUpdate(
         { userId },
         { $set: { profilePicture: null } },
-        { returnDocument: 'after' }
+        { returnDocument: 'after', runValidators: true }
       );
       return res.status(200).json({ success: true, profilePicture: null });
     }
 
-    if (!profilePicture.startsWith('data:image/')) {
+    if (typeof profilePicture !== 'string' || !profilePicture.startsWith('data:image/')) {
       return res.status(400).json({ success: false, message: 'Invalid image format' });
     }
 
@@ -287,7 +306,7 @@ export const updateAvatar = async (req, res) => {
     const profile = await Profile.findOneAndUpdate(
       { userId },
       { $set: { profilePicture }, $setOnInsert: { userId } },
-      { upsert: true, returnDocument: 'after' }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     ).lean();
 
     res.status(200).json({ success: true, profilePicture: profile.profilePicture });

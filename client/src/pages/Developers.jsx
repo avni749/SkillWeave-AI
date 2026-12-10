@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Code2, MapPin, AlertCircle } from 'lucide-react';
 import api from '../services/api';
-import { Search, Loader2, Code2, MapPin, AlertCircle } from 'lucide-react';
 
 const Developers = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -28,16 +28,28 @@ const Developers = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const nameFromUrl = searchParams.get('name') || '';
-    setSearch(nameFromUrl);
-    if (nameFromUrl) {
-      const params = new URLSearchParams();
-      params.append('name', nameFromUrl);
-      fetchProfiles(`?${params.toString()}`);
-    } else {
-      fetchProfiles();
-    }
-  }, [searchParams, fetchProfiles]);
+    const params = new URLSearchParams();
+    if (nameFromUrl) params.append('name', nameFromUrl);
+    const qs = params.toString();
+    (async () => {
+      try {
+        const { data } = await api.get(`/profiles/search${qs ? `?${qs}` : ''}`);
+        if (!active) return;
+        setProfiles(data.profiles || []);
+        setError('');
+      } catch (err) {
+        console.error('Error fetching profiles', err);
+        if (active) setError('Failed to load developer directory.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [searchParams]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -50,6 +62,7 @@ const Developers = () => {
       setSearchParams({});
     }
     const qs = params.toString();
+    setLoading(true);
     fetchProfiles(qs ? `?${qs}` : '');
   };
 
@@ -179,7 +192,8 @@ const Developers = () => {
                     {profile.user?.userSkills?.length > 0
                       ? profile.user.userSkills
                           .slice(0, 3)
-                          .map((us) => us.skill.name)
+                          .map((us) => us.skill?.name)
+                          .filter(Boolean)
                           .join(' · ') +
                         (profile.user.userSkills.length > 3
                           ? ` +${profile.user.userSkills.length - 3}`

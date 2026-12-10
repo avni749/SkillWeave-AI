@@ -1,29 +1,32 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Users, Search, Target, UserPlus, Check, X, Filter, Sparkles } from 'lucide-react';
+import { Loader2, Users, Search, UserPlus, Check, X, Filter, Sparkles } from 'lucide-react';
 import api from '../../services/api';
 
 
 const MatchExplanation = ({ userId, initialAiAvailable }) => {
   const [explanation, setExplanation] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(initialAiAvailable));
 
   useEffect(() => {
-    if (!initialAiAvailable) {
-      setLoading(false);
-      return;
-    }
+    if (!initialAiAvailable) return;
+    let active = true;
     const fetchExplanation = async () => {
       try {
         const { data } = await api.get(`/matching/explanation/${userId}`);
-        setExplanation(data.explanation);
-      } catch (err) {
-        setExplanation("These developers share complementary technical skills or project interests that align for potential collaboration.");
+        if (active) setExplanation(data.explanation);
+      } catch {
+        if (active) {
+          setExplanation("These developers share complementary technical skills or project interests that align for potential collaboration.");
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchExplanation();
+    return () => {
+      active = false;
+    };
   }, [userId, initialAiAvailable]);
 
   if (!initialAiAvailable && !explanation) return null;
@@ -73,60 +76,59 @@ const Collaborators = () => {
   const [filterInterest, setFilterInterest] = useState('');
   const [filterTopic, setFilterTopic] = useState('');
   const [filterDomain, setFilterDomain] = useState('');
+  const [appliedFilters, setAppliedFilters] = useState({
+    skill: '',
+    interest: '',
+    topic: '',
+    domain: '',
+  });
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [requestLoading, setRequestLoading] = useState({});
 
+  const loadRecommendations = useCallback(async (pageNum, filters) => {
+    const params = new URLSearchParams({ page: pageNum, limit: 10 });
+    if (filters.skill) params.append('skill', filters.skill);
+    if (filters.interest) params.append('interest', filters.interest);
+    if (filters.topic) params.append('topic', filters.topic);
+    if (filters.domain) params.append('domain', filters.domain);
+
+    const { data } = await api.get(`/matching/recommendations?${params.toString()}`);
+    return data;
+  }, []);
+
   useEffect(() => {
-    if (activeTab === 'recommendations') fetchRecommendations();
-    else if (activeTab === 'incoming') fetchIncoming();
-    else if (activeTab === 'outgoing') fetchOutgoing();
-  }, [activeTab, page]);
-
-  const fetchRecommendations = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ page, limit: 10 });
-      if (filterSkill) params.append('skill', filterSkill);
-      if (filterInterest) params.append('interest', filterInterest);
-      if (filterTopic) params.append('topic', filterTopic);
-      if (filterDomain) params.append('domain', filterDomain);
-      
-      const { data } = await api.get(`/matching/recommendations?${params.toString()}`);
-      setRecommendations(data.data);
-      if (data.aiAvailable === false) setAiAvailable(false);
-      setTotalPages(data.totalPages);
-    } catch (err) {
-      setError('Failed to load recommendations.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchIncoming = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/matching/requests/incoming');
-      setIncoming(data.data);
-    } catch (err) {
-      setError('Failed to load incoming requests.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchOutgoing = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/matching/requests/outgoing');
-      setOutgoing(data.data);
-    } catch (err) {
-      setError('Failed to load outgoing requests.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    let active = true;
+    (async () => {
+      try {
+        if (activeTab === 'recommendations') {
+          const data = await loadRecommendations(page, appliedFilters);
+          if (!active) return;
+          setRecommendations(data.data);
+          setError(null);
+          if (data.aiAvailable === false) setAiAvailable(false);
+          setTotalPages(data.totalPages);
+        } else if (activeTab === 'incoming') {
+          const { data } = await api.get('/matching/requests/incoming');
+          if (!active) return;
+          setIncoming(data.data);
+          setError(null);
+        } else if (activeTab === 'outgoing') {
+          const { data } = await api.get('/matching/requests/outgoing');
+          if (!active) return;
+          setOutgoing(data.data);
+          setError(null);
+        }
+      } catch {
+        if (active) setError('Failed to load collaborator data.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeTab, page, appliedFilters, loadRecommendations]);
 
   const handleSendRequest = async (receiverId) => {
     setRequestLoading(prev => ({ ...prev, [receiverId]: true }));
@@ -146,7 +148,7 @@ const Collaborators = () => {
     try {
       await api.put(`/matching/requests/${requestId}/accept`);
       setIncoming(prev => prev.filter(r => r.id !== requestId));
-    } catch (err) {
+    } catch {
       alert('Failed to accept request');
     } finally {
       setRequestLoading(prev => ({ ...prev, [requestId]: false }));
@@ -158,7 +160,7 @@ const Collaborators = () => {
     try {
       await api.put(`/matching/requests/${requestId}/reject`);
       setIncoming(prev => prev.filter(r => r.id !== requestId));
-    } catch (err) {
+    } catch {
       alert('Failed to reject request');
     } finally {
       setRequestLoading(prev => ({ ...prev, [requestId]: false }));
@@ -167,11 +169,13 @@ const Collaborators = () => {
 
   const handleFilterSubmit = (e) => {
     e.preventDefault();
-    if (page === 1) {
-      fetchRecommendations();
-    } else {
-      setPage(1);
-    }
+    setPage(1);
+    setAppliedFilters({
+      skill: filterSkill.trim(),
+      interest: filterInterest.trim(),
+      topic: filterTopic.trim(),
+      domain: filterDomain.trim(),
+    });
   };
 
   return (
@@ -302,7 +306,9 @@ const Collaborators = () => {
             </div>
           ) : recommendations.length > 0 ? (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              {recommendations.map(rec => (
+              {recommendations.map(rec => {
+                const recSkills = rec.skills || rec.profile?.skills || [];
+                return (
                 <div key={rec.id} className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl flex flex-col sm:flex-row hover:border-[var(--color-primary-500)] transition-colors overflow-hidden group">
                   
                   {/* Left: Avatar & Info */}
@@ -344,14 +350,14 @@ const Collaborators = () => {
                     </div>
                     
                     <div className="flex flex-wrap gap-2 mb-6">
-                      {rec.profile?.skills?.slice(0,6).map((skill, i) => (
+                      {recSkills.slice(0,6).map((skill, i) => (
                         <span key={i} className="px-2 py-1 bg-[var(--color-sidebar)] text-[var(--color-text-muted)] text-xs font-medium rounded border border-[var(--color-border)]">
                           {skill}
                         </span>
                       ))}
-                      {(rec.profile?.skills?.length > 6) && (
+                      {recSkills.length > 6 && (
                         <span className="px-2 py-1 bg-[var(--color-sidebar)] text-[var(--color-text-muted)] text-xs font-medium rounded border border-[var(--color-border)]">
-                          +{rec.profile.skills.length - 6}
+                          +{recSkills.length - 6}
                         </span>
                       )}
                     </div>
@@ -400,7 +406,8 @@ const Collaborators = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="text-center py-20 bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)]">

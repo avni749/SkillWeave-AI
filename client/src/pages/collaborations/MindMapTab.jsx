@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { useSocket } from '../../context/SocketContext';
-import { Plus, Edit2, Trash2, FolderTree, FileText, CircleDot, AlertCircle, GitBranch, Save, X, ChevronRight, ChevronDown } from 'lucide-react';
+import { Plus, Edit2, Trash2, FolderTree, FileText, CircleDot, AlertCircle, GitBranch, Save, X, ChevronRight, ChevronDown, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const NODE_TYPES = {
@@ -14,43 +13,48 @@ const NODE_TYPES = {
   GitBranch: { icon: GitBranch, color: 'text-gray-400', bg: 'bg-gray-400/10' }
 };
 
-import { Star } from 'lucide-react';
-
 export default function MindMapTab({ workspaceId }) {
   const [nodes, setNodes] = useState([]);
   const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
-  const socket = useSocket();
+  const { socket } = useSocket();
 
   // Modal / Form state
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formMode, setFormMode] = useState('CREATE'); // CREATE or EDIT
   const [formData, setFormData] = useState({ id: null, title: '', type: 'NOTE', parentId: null });
 
-  const fetchNodes = useCallback(async () => {
-    try {
-      const res = await api.get(`/matching/workspace/${workspaceId}/mindmap`);
-      if (res.data.success) {
-        setNodes(res.data.data);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to fetch mind map');
-    } finally {
-      setLoading(false);
-    }
-  }, [workspaceId]);
-
   useEffect(() => {
-    fetchNodes();
-  }, [fetchNodes]);
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.get(`/matching/workspace/${workspaceId}/mindmap`);
+        if (active && res.data.success) {
+          setNodes(res.data.data);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(error.response?.data?.message || 'Failed to fetch mind map');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
 
   useEffect(() => {
     if (!socket) return;
 
+    socket.emit('join_workspace', workspaceId);
+
     const handleMindMapUpdate = (data) => {
       if (data.action === 'create') {
-        setNodes(prev => [...prev, data.node]);
+        if (!data.node || (data.node.workspaceId && data.node.workspaceId !== workspaceId)) return;
+        setNodes(prev => (prev.some(n => n.id === data.node.id) ? prev : [...prev, data.node]));
       } else if (data.action === 'update') {
+        if (!data.node || (data.node.workspaceId && data.node.workspaceId !== workspaceId)) return;
         setNodes(prev => prev.map(n => n.id === data.node.id ? data.node : n));
       } else if (data.action === 'delete') {
         setNodes(prev => prev.filter(n => n.id !== data.nodeId));
@@ -61,7 +65,7 @@ export default function MindMapTab({ workspaceId }) {
     return () => {
       socket.off('mindmap_update', handleMindMapUpdate);
     };
-  }, [socket]);
+  }, [socket, workspaceId]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -75,6 +79,10 @@ export default function MindMapTab({ workspaceId }) {
           parentId: formData.parentId
         });
         if (res.data.success) {
+          const created = res.data.data;
+          if (created) {
+            setNodes(prev => (prev.some(n => n.id === created.id) ? prev : [...prev, created]));
+          }
           toast.success('Node created');
           setIsFormOpen(false);
         }
@@ -85,6 +93,10 @@ export default function MindMapTab({ workspaceId }) {
           parentId: formData.parentId
         });
         if (res.data.success) {
+          const updated = res.data.data;
+          if (updated) {
+            setNodes(prev => prev.map(n => (n.id === updated.id ? updated : n)));
+          }
           toast.success('Node updated');
           setIsFormOpen(false);
         }
@@ -99,6 +111,7 @@ export default function MindMapTab({ workspaceId }) {
     try {
       const res = await api.delete(`/matching/workspace/${workspaceId}/mindmap/${nodeId}`);
       if (res.data.success) {
+        setNodes(prev => prev.filter(n => n.id !== nodeId));
         toast.success('Node deleted');
       }
     } catch (error) {

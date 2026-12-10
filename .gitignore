@@ -1,3 +1,4 @@
+
 # Logs
 logs
 *.log
@@ -29,3 +30,7 @@ build/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local database backups and QA reports
+backups/
+SKILLWEAVE_FULL_STACK_HEALTH_REPORT.md

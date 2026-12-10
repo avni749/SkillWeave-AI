@@ -4,6 +4,8 @@ import NodeCache from 'node-cache';
 import { formatDoc } from '../utils/dbHelpers.js';
 
 const cache = new NodeCache({ stdTTL: 300 }); // 5 minutes cache
+const githubOwnerRegex = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+const githubRepoRegex = /^[a-zA-Z0-9._-]{1,100}$/;
 
 const fetchFromGithub = async (endpoint) => {
   const headers = {
@@ -15,7 +17,10 @@ const fetchFromGithub = async (endpoint) => {
     headers.Authorization = `token ${process.env.GITHUB_TOKEN}`;
   }
 
-  const response = await fetch(`https://api.github.com${endpoint}`, { headers });
+  const response = await fetch(`https://api.github.com${endpoint}`, {
+    headers,
+    signal: AbortSignal.timeout(10000),
+  });
 
   if (response.status === 404) return null;
   if (response.status === 403) throw new Error('GitHub API rate limit exceeded');
@@ -27,10 +32,14 @@ const fetchFromGithub = async (endpoint) => {
 export const connectRepository = async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    const { owner, repoName } = req.body;
+    const rawOwner = typeof req.body?.owner === 'string' ? req.body.owner.trim() : '';
+    const rawRepoName = typeof req.body?.repoName === 'string' ? req.body.repoName.trim() : '';
 
-    if (!owner || !repoName) {
+    if (!rawOwner || !rawRepoName) {
       return res.status(400).json({ success: false, message: 'Owner and repoName are required' });
+    }
+    if (!githubOwnerRegex.test(rawOwner) || !githubRepoRegex.test(rawRepoName)) {
+      return res.status(400).json({ success: false, message: 'Invalid GitHub owner or repository name format' });
     }
 
     const workspace = await CollaborationRequest.findById(workspaceId).lean();
@@ -47,7 +56,9 @@ export const connectRepository = async (req, res) => {
     }
 
     try {
-      const githubRepo = await fetchFromGithub(`/repos/${owner}/${repoName}`);
+      const githubRepo = await fetchFromGithub(
+        `/repos/${encodeURIComponent(rawOwner)}/${encodeURIComponent(rawRepoName)}`
+      );
       if (!githubRepo) return res.status(404).json({ success: false, message: 'Repository not found on GitHub' });
 
       const newRepo = await WorkspaceRepository.create({
@@ -77,6 +88,7 @@ export const getConnectedRepository = async (req, res) => {
 
     const workspace = await CollaborationRequest.findById(workspaceId).lean();
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
     if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
@@ -95,6 +107,7 @@ export const disconnectRepository = async (req, res) => {
 
     const workspace = await CollaborationRequest.findById(workspaceId).lean();
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
     if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
@@ -119,6 +132,7 @@ export const getRepositoryActivity = async (req, res) => {
     ]);
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
     if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
@@ -132,12 +146,14 @@ export const getRepositoryActivity = async (req, res) => {
     }
 
     try {
+      const encodedOwner = encodeURIComponent(repo.owner);
+      const encodedRepo = encodeURIComponent(repo.repoName);
       const [repoDetails, commits, pulls, issues, contributors] = await Promise.all([
-        fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}`),
-        fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}/commits?per_page=5`),
-        fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}/pulls?state=all&per_page=5`),
-        fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}/issues?state=all&per_page=10`),
-        fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}/contributors?per_page=5`),
+        fetchFromGithub(`/repos/${encodedOwner}/${encodedRepo}`),
+        fetchFromGithub(`/repos/${encodedOwner}/${encodedRepo}/commits?per_page=5`),
+        fetchFromGithub(`/repos/${encodedOwner}/${encodedRepo}/pulls?state=all&per_page=5`),
+        fetchFromGithub(`/repos/${encodedOwner}/${encodedRepo}/issues?state=all&per_page=10`),
+        fetchFromGithub(`/repos/${encodedOwner}/${encodedRepo}/contributors?per_page=5`),
       ]);
 
       const activityData = {
@@ -221,6 +237,7 @@ export const getRepositoryActions = async (req, res) => {
     ]);
 
     if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
     if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
@@ -234,7 +251,9 @@ export const getRepositoryActions = async (req, res) => {
     }
 
     try {
-      const actionsData = await fetchFromGithub(`/repos/${repo.owner}/${repo.repoName}/actions/runs?per_page=5`);
+      const actionsData = await fetchFromGithub(
+        `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repoName)}/actions/runs?per_page=5`
+      );
 
       const runs =
         actionsData && actionsData.workflow_runs

@@ -7,19 +7,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '.env') });
 
-// Direct tests to isolated test database
-const baseUri = process.env.MONGODB_URI || process.env.DATABASE_URL;
-if (baseUri) {
-  const testUri = baseUri.replace(/\/([^/?]+)(\?|$)/, '/$1_test$2');
-  process.env.MONGODB_URI = testUri;
-  process.env.DATABASE_URL = testUri;
-}
-
 import request from 'supertest';
 import app from './src/app.js';
-import { connectDB, disconnectDB } from './src/config/db.js';
+import { buildTestMongoUri, connectDB, disconnectDB } from './src/config/db.js';
 import { initSocket } from './src/socket.js';
 import models from './src/models/index.js';
+
+// Direct tests to isolated test database
+const baseUri = process.env.MONGODB_URI || process.env.DATABASE_URL;
+const testUri = buildTestMongoUri(baseUri);
+process.env.MONGODB_URI = testUri;
+process.env.DATABASE_URL = testUri;
 
 const assert = (cond, msg) => {
   if (!cond) throw new Error(msg);
@@ -27,7 +25,10 @@ const assert = (cond, msg) => {
 
 async function runE2E() {
   console.log('--- STARTING FULL END-TO-END HTTP + SOCKET.IO TEST WITH MONGODB ATLAS ---');
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn.name || !conn.name.endsWith('_test')) {
+    throw new Error(`Refusing to run E2E test against non-test database: ${conn.name}`);
+  }
 
   const ts = Date.now();
   const user1Input = { name: 'E2E Alice', email: `e2e_alice_${ts}@example.com`, password: 'Password123!' };
@@ -80,9 +81,32 @@ async function runE2E() {
       .send({
         targetRole: 'Full Stack Developer',
         bio: 'MongoDB & React builder',
-        skills: [{ name: `NodeJS_${ts}`, level: 'Expert' }],
+        skills: [
+          { name: `NodeJS_${ts}`, level: 'Advanced' },
+          { name: `MongoDB_${ts}`, level: 'Beginner' },
+        ],
       });
     assert(prof1.status === 201, 'Create profile 1 failed');
+
+    // Updating unrelated field (bio) without skills must preserve skill levels
+    const bioUpdateRes = await request(app)
+      .put('/api/profiles/me')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({ bio: 'Updated MongoDB & React builder' });
+    assert(
+      bioUpdateRes.status === 200 &&
+        bioUpdateRes.body.profile?.user?.userSkills?.find((s) => s.skill?.name === `NodeJS_${ts}`)?.level === 'Advanced' &&
+        bioUpdateRes.body.profile?.user?.userSkills?.find((s) => s.skill?.name === `MongoDB_${ts}`)?.level === 'Beginner',
+      'Profile skill levels were not preserved on unrelated update'
+    );
+
+    const meHydratedRes = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token1}`);
+    assert(
+      meHydratedRes.status === 200 &&
+        meHydratedRes.body.user?.profile?.targetRole === 'Full Stack Developer' &&
+        meHydratedRes.body.user?.userSkills?.length === 2,
+      '/api/auth/me profile/skills hydration failed'
+    );
 
     const prof2 = await request(app)
       .post('/api/profiles')
@@ -109,6 +133,9 @@ async function runE2E() {
     const likeRes = await request(app).post(`/api/posts/${postId}/like`).set('Authorization', `Bearer ${token2}`);
     assert(likeRes.status === 200 && likeRes.body.likeCount === 1, 'Like post failed');
 
+    const postDetailRes = await request(app).get(`/api/posts/${postId}`).set('Authorization', `Bearer ${token2}`);
+    assert(postDetailRes.status === 200 && postDetailRes.body.isLiked === true, 'Post isLiked check failed');
+
     const commentRes = await request(app)
       .post(`/api/posts/${postId}/comments`)
       .set('Authorization', `Bearer ${token2}`)
@@ -133,7 +160,18 @@ async function runE2E() {
     assert(followRes.status === 200, 'Follow failed');
 
     const feedRes = await request(app).get('/api/feed').set('Authorization', `Bearer ${token2}`);
-    assert(feedRes.status === 200 && feedRes.body.posts.some((p) => p.id === postId), 'Feed failed');
+    assert(
+      feedRes.status === 200 &&
+        feedRes.body.posts.some((p) => p.id === postId && p.isLiked === true),
+      'Feed or batched isLiked failed'
+    );
+
+    const postsListRes = await request(app).get('/api/posts').set('Authorization', `Bearer ${token2}`);
+    assert(
+      postsListRes.status === 200 &&
+        postsListRes.body.posts.find((p) => p.id === postId)?.isLiked === true,
+      '/api/posts batched isLiked failed'
+    );
 
     // 6. Matching, Preferences, Collaboration Workspace, Tasks, Issues, MindMap
     console.log('6. Matching, preferences, workspace tasks/issues/mindmap, and collaboration rooms...');
@@ -151,6 +189,18 @@ async function runE2E() {
       });
     assert(prefRes.status === 200, 'Update preferences failed');
 
+    // Partial update (simulating EditProfile.jsx saving only topics/domains) must preserve lookingForSkills/preferredTechs
+    const partialPrefRes = await request(app)
+      .put('/api/matching/preferences')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({ topics: [topicDoc.name] });
+    assert(
+      partialPrefRes.status === 200 &&
+        partialPrefRes.body.data.lookingForSkills?.includes(`ReactJS_${ts}`) &&
+        partialPrefRes.body.data.preferredTechs?.includes('MongoDB'),
+      'Partial preferences update overwrote omitted fields'
+    );
+
     const recRes = await request(app)
       .get('/api/matching/recommendations?technology=MongoDB')
       .set('Authorization', `Bearer ${token1}`);
@@ -161,6 +211,12 @@ async function runE2E() {
       .set('Authorization', `Bearer ${token1}`);
     assert(reqCollab.status === 201, 'Send collaboration request failed');
     const workspaceId = reqCollab.body.data.id;
+
+    // Reverse direction duplicate request must be rejected cleanly
+    const reverseCollab = await request(app)
+      .post(`/api/matching/requests/${user1Id}`)
+      .set('Authorization', `Bearer ${token2}`);
+    assert(reverseCollab.status === 400, 'Reverse duplicate collaboration request was not rejected');
 
     const acceptCollab = await request(app)
       .put(`/api/matching/requests/${workspaceId}/accept`)
@@ -178,6 +234,12 @@ async function runE2E() {
       .set('Authorization', `Bearer ${token1}`)
       .send({ title: 'Check indexes', description: 'Verify unique indexes', priority: 'HIGH', assigneeId: user2Id });
     assert(issueRes.status === 201, 'Create workspace issue failed');
+
+    const issueUpdateRes = await request(app)
+      .put(`/api/matching/issues/${issueRes.body.data.id}`)
+      .set('Authorization', `Bearer ${token2}`)
+      .send({ status: 'IN_PROGRESS' });
+    assert(issueUpdateRes.status === 200 && issueUpdateRes.body.data.status === 'IN_PROGRESS', 'Update issue to IN_PROGRESS failed');
 
     const mindMapRes = await request(app)
       .get(`/api/matching/workspace/${workspaceId}/mindmap`)
@@ -245,9 +307,35 @@ async function runE2E() {
       }),
     ]);
 
+    // Verify invalid Socket.IO JWT is rejected cleanly
+    const sBad = ioClient(`http://127.0.0.1:${port}`, { auth: { token: 'invalid.jwt.token' }, transports: ['websocket'] });
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Invalid socket did not error')), 4000);
+      sBad.once('connect', () => {
+        clearTimeout(timer);
+        reject(new Error('Invalid socket token was unexpectedly accepted'));
+      });
+      sBad.once('connect_error', () => {
+        clearTimeout(timer);
+        sBad.close();
+        resolve();
+      });
+    });
+
     s1.emit('join_conversation', conversationId);
     s2.emit('join_conversation', conversationId);
     await new Promise((r) => setTimeout(r, 250));
+
+    const typingPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Socket typing timeout')), 4000);
+      s2.once('typing', (payload) => {
+        clearTimeout(timer);
+        resolve(payload);
+      });
+    });
+    s1.emit('typing', conversationId);
+    const typingPayload = await typingPromise;
+    assert(typingPayload.conversationId === conversationId && typingPayload.userId === user1Id, 'Socket typing payload mismatch');
 
     const receivedMsgPromise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Socket receive_message timeout')), 5000);
@@ -260,6 +348,17 @@ async function runE2E() {
     s1.emit('send_message', { conversationId, content: 'Live Socket.IO ping!' });
     const receivedMsg = await receivedMsgPromise;
     assert(receivedMsg.content === 'Live Socket.IO ping!' && receivedMsg.sender?.name === 'E2E Alice', 'Socket.IO message mismatch');
+
+    const readReceiptPromise = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Socket messages_read timeout')), 4000);
+      s1.once('messages_read', (payload) => {
+        clearTimeout(timer);
+        resolve(payload);
+      });
+    });
+    s2.emit('mark_read', conversationId);
+    const readPayload = await readReceiptPromise;
+    assert(readPayload.conversationId === conversationId && readPayload.readBy === user2Id, 'Socket read receipt mismatch');
 
     s1.disconnect();
     s2.disconnect();
@@ -309,7 +408,7 @@ async function runE2E() {
         models.Profile.deleteMany({ userId: { $in: ids } }),
         models.RefreshToken.deleteMany({ userId: { $in: ids } }),
         models.User.deleteMany({ _id: { $in: ids } }),
-        models.Skill.deleteMany({ name: { $in: [`NodeJS_${ts}`, `ReactJS_${ts}`] } }),
+        models.Skill.deleteMany({ name: { $in: [`NodeJS_${ts}`, `MongoDB_${ts}`, `ReactJS_${ts}`] } }),
         topicDoc ? models.Topic.deleteOne({ _id: topicDoc._id }) : Promise.resolve(),
         domainDoc ? models.Domain.deleteOne({ _id: domainDoc._id }) : Promise.resolve(),
       ]);

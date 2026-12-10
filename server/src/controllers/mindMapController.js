@@ -5,10 +5,14 @@ import { formatDoc, formatDocs } from '../utils/dbHelpers.js';
 
 const checkWorkspaceMembership = async (workspaceId, userId) => {
   const workspace = await CollaborationRequest.findById(workspaceId)
-    .select('senderId receiverId')
+    .select('senderId receiverId status')
     .lean();
 
-  if (!workspace || (workspace.senderId !== userId && workspace.receiverId !== userId)) {
+  if (
+    !workspace ||
+    workspace.status !== 'ACCEPTED' ||
+    (workspace.senderId !== userId && workspace.receiverId !== userId)
+  ) {
     return false;
   }
   return true;
@@ -133,7 +137,7 @@ export const updateMindMapNode = async (req, res) => {
     const updatedDoc = await MindMapNode.findByIdAndUpdate(
       nodeId,
       { $set: updateFields },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
     const updatedNode = formatDoc(updatedDoc);
 
@@ -141,6 +145,9 @@ export const updateMindMapNode = async (req, res) => {
 
     res.status(200).json({ success: true, data: updatedNode });
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('updateMindMapNode error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }

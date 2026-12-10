@@ -273,7 +273,7 @@ const PublicProfile = () => {
                     key={us.skillId}
                     className="px-3 py-1.5 bg-[var(--color-base)] text-[var(--color-text-main)] rounded-lg text-sm font-medium border border-[var(--color-border)] flex items-center gap-2"
                   >
-                    <span>{us.skill.name}</span>
+                    <span>{us.skill?.name || 'Skill'}</span>
                     <span className="font-mono bg-[var(--color-card)] text-[var(--color-primary-500)] px-1.5 py-0.5 rounded text-[10px] uppercase border border-[var(--color-border)]">
                       {us.level}
                     </span>

@@ -124,7 +124,7 @@ const Landing = () => {
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {['TypeScript', 'Node.js', 'PostgreSQL', 'Socket.IO'].map((tech) => (
+                    {['TypeScript', 'Node.js', 'MongoDB', 'Socket.IO'].map((tech) => (
                       <span
                         key={tech}
                         className="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--color-base)] border border-[var(--color-border)] text-[var(--color-text-secondary)]"

@@ -69,7 +69,6 @@ describe('Chat API & Authorization', () => {
     mockUserModel.findById.mockReturnValueOnce(
       makeQuery({ _id: 'user-1', name: 'Alice', email: 'alice@example.com' })
     );
-    mockProfileModel.findOne.mockReturnValueOnce(makeQuery(null));
 
     mockConversationModel.find.mockReturnValueOnce(
       makeQuery([
@@ -123,7 +122,6 @@ describe('Chat API & Authorization', () => {
     mockUserModel.findById.mockReturnValueOnce(
       makeQuery({ _id: 'user-3', name: 'Eve', email: 'eve@example.com' })
     );
-    mockProfileModel.findOne.mockReturnValueOnce(makeQuery(null));
     mockConversationModel.findOne.mockReturnValueOnce(makeQuery(null));
 
     const res = await request(app)
@@ -139,7 +137,6 @@ describe('Chat API & Authorization', () => {
     mockUserModel.findById.mockReturnValueOnce(
       makeQuery({ _id: 'user-1', name: 'Alice', email: 'alice@example.com' })
     );
-    mockProfileModel.findOne.mockReturnValueOnce(makeQuery(null));
     mockConversationModel.findOne.mockReturnValueOnce(
       makeQuery({ _id: 'conv-1', user1Id: 'user-1', user2Id: 'user-2' })
     );
@@ -166,7 +163,6 @@ describe('Chat API & Authorization', () => {
     mockUserModel.findById.mockReturnValueOnce(
       makeQuery({ _id: 'user-1', name: 'Alice', email: 'alice@example.com' })
     );
-    mockProfileModel.findOne.mockReturnValueOnce(makeQuery(null));
 
     mockUserModel.find.mockReturnValueOnce(makeQuery([{ _id: 'user-2', name: 'Bob' }]));
     mockProfileModel.find.mockReturnValueOnce(makeQuery([]));

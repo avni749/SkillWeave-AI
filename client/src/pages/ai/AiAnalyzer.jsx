@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Loader2, Target, CheckCircle2, AlertTriangle, Map, Briefcase, FileText, History } from 'lucide-react';
+import { Sparkles, Loader2, CheckCircle2, AlertTriangle, Map, Briefcase, FileText, History } from 'lucide-react';
 import api from '../../services/api';
 
 const AiAnalyzer = () => {
@@ -25,7 +25,7 @@ const AiAnalyzer = () => {
         const { data } = await api.get('/profiles/me');
         if (data.profile) {
           const profile = data.profile;
-          const skillsList = profile.user?.userSkills?.map(us => us.skill.name).join(', ') || 'No skills listed';
+          const skillsList = profile.user?.userSkills?.map(us => us.skill?.name).filter(Boolean).join(', ') || 'No skills listed';
           
           setFormData(prev => ({ 
             ...prev, 

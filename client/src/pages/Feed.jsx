@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import CreatePost from '../components/feed/CreatePost';
 import PostItem from '../components/feed/PostItem';
@@ -11,26 +11,42 @@ const Feed = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState(null);
 
-  const fetchFeed = async (pageNum = 1) => {
+  const loadFeed = useCallback(async (pageNum = 1) => {
+    const { data } = await api.get(`/feed?page=${pageNum}&limit=10`);
+    setPosts(data.posts || []);
+    setPage(data.page || 1);
+    setTotalPages(data.totalPages || 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get(`/feed?page=${page}&limit=10`);
+        if (!active) return;
+        setPosts(data.posts || []);
+        setPage(data.page || 1);
+        setTotalPages(data.totalPages || 1);
+      } catch {
+        if (active) setError('Failed to load feed');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [page]);
+
+  const handlePostCreated = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const { data } = await api.get(`/feed?page=${pageNum}&limit=10`);
-      setPosts(data.posts || []);
-      setPage(data.page || 1);
-      setTotalPages(data.totalPages || 1);
-    } catch (err) {
+      await loadFeed(1);
+    } catch {
       setError('Failed to load feed');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchFeed(page);
-  }, [page]);
-
-  const handlePostCreated = () => {
-    fetchFeed(1);
   };
 
   const handlePostDeleted = (postId) => {

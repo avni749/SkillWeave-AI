@@ -2,16 +2,27 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import connectDB, { disconnectDB } from '../config/db.js';
+import { disconnectDB } from '../config/db.js';
 import { TABLE_SPECS } from './migratePostgresToMongo.js';
+import {
+  buildPgConnectionConfig,
+  connectToExplicitTargetDb,
+  deepEqual,
+  loadJsonMapFile,
+  normalizeAndValidateUserEmailMap,
+  normalizeAndValidateUserIdMap,
+  parseMigrationCliArgs,
+} from './migrationSafety.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const buildUniqueFallbackFilter = (spec, row, resolveId) => {
+const SHARED_TAXONOMY_TABLES = new Set(['Skill', 'Topic', 'Domain']);
+
+const buildUniqueFallbackFilter = (spec, row, resolveId, options = {}) => {
   if (!spec.uniqueFields || spec.uniqueFields.length === 0) return null;
-  const doc = spec.transform(row, resolveId);
+  const doc = spec.transform(row, resolveId, options);
   const filter = {};
   for (const field of spec.uniqueFields) {
     if (doc[field] === undefined) return null;
@@ -21,14 +32,77 @@ const buildUniqueFallbackFilter = (spec, row, resolveId) => {
 };
 
 /**
- * Verifies record counts, field values, password hash preservation, timestamps, JSON fields,
- * and foreign key integrity between source PostgreSQL tables and destination MongoDB collections.
+ * Runs an authoritative read-only count query across all 27 PostgreSQL application tables.
  */
-export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = null }) => {
+export const getAuthoritativePostgresCounts = async (pgClient) => {
+  const counts = [];
+  let total = 0;
+
+  await pgClient.query('BEGIN READ ONLY');
+  try {
+    for (const spec of TABLE_SPECS) {
+      const res = await pgClient.query(`SELECT COUNT(*)::int AS count FROM "${spec.pgTable}"`);
+      const count = res.rows[0]?.count || 0;
+      total += count;
+      if (spec.pgTable === 'RefreshToken') {
+        const unexpRes = await pgClient.query(
+          `SELECT COUNT(*)::int AS count FROM "RefreshToken" WHERE "expiresAt" > NOW()`
+        );
+        const unexpiredCount = unexpRes.rows[0]?.count ?? count;
+        counts.push({
+          table: spec.pgTable,
+          count,
+          unexpiredCount,
+          expiredCount: Math.max(0, count - unexpiredCount),
+        });
+      } else {
+        counts.push({ table: spec.pgTable, count });
+      }
+    }
+    await pgClient.query('COMMIT');
+  } catch (err) {
+    await pgClient.query('ROLLBACK').catch(() => {});
+    throw err;
+  }
+
+  let prismaMigrationsCount = null;
+  try {
+    const regRes = await pgClient.query(
+      `SELECT to_regclass('"_prisma_migrations"') AS table_name`
+    );
+    if (regRes.rows[0]?.table_name) {
+      const pmRes = await pgClient.query(
+        `SELECT COUNT(*)::int AS count FROM "_prisma_migrations"`
+      );
+      prismaMigrationsCount = pmRes.rows[0]?.count ?? 0;
+    }
+  } catch {
+    prismaMigrationsCount = null;
+  }
+
+  return { counts, total, prismaMigrationsCount };
+};
+
+/**
+ * Verifies record counts (with TTL-aware RefreshToken handling), field values,
+ * password hash preservation, timestamps, JSON fields, and foreign key integrity.
+ */
+export const verifyMigration = async ({
+  pgClient,
+  sampleLimit = 25,
+  stateFile = null,
+  userEmailMap = {},
+  userIdMap = {},
+}) => {
   let idMap = {};
   if (stateFile && fs.existsSync(stateFile)) {
     const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     idMap = parsed.idMap || {};
+  }
+  const normalizedUserEmailMap = normalizeAndValidateUserEmailMap(userEmailMap);
+  const normalizedUserIdMap = normalizeAndValidateUserIdMap(userIdMap);
+  if (Object.keys(normalizedUserIdMap).length > 0) {
+    idMap.User = { ...(idMap.User || {}), ...normalizedUserIdMap };
   }
 
   const resolveId = (table, oldId) => {
@@ -37,11 +111,27 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = 
   };
 
   const results = [];
+  const now = new Date();
 
   for (const spec of TABLE_SPECS) {
     const pgCountRes = await pgClient.query(`SELECT COUNT(*)::int AS count FROM "${spec.pgTable}"`);
     const sourceCount = pgCountRes.rows[0]?.count || 0;
     const destinationCount = await spec.model.countDocuments();
+
+    let unexpiredSourceCount = null;
+    let expiredSourceCount = null;
+    let destinationUnexpiredCount = null;
+    let destinationExpiredCount = null;
+
+    if (spec.pgTable === 'RefreshToken') {
+      const unexpRes = await pgClient.query(
+        `SELECT COUNT(*)::int AS count FROM "RefreshToken" WHERE "expiresAt" > NOW()`
+      );
+      unexpiredSourceCount = unexpRes.rows[0]?.count ?? 0;
+      expiredSourceCount = Math.max(0, sourceCount - unexpiredSourceCount);
+      destinationUnexpiredCount = await spec.model.countDocuments({ expiresAt: { $gt: now } });
+      destinationExpiredCount = Math.max(0, destinationCount - destinationUnexpiredCount);
+    }
 
     const sampleRows = await pgClient.query(
       `SELECT * FROM "${spec.pgTable}" ORDER BY "id" ASC LIMIT $1`,
@@ -50,6 +140,7 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = 
 
     let matchedSamples = 0;
     let missingSamples = 0;
+    let expiredMissingSamples = 0;
     let mismatchedSamples = 0;
 
     for (const row of sampleRows.rows) {
@@ -60,32 +151,38 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = 
       }
       let mongoDoc = await query.lean();
 
-      if (!mongoDoc) {
-        const uniqueFilter = buildUniqueFallbackFilter(spec, row, resolveId);
+      if (!mongoDoc && SHARED_TAXONOMY_TABLES.has(spec.pgTable)) {
+        const uniqueFilter = buildUniqueFallbackFilter(spec, row, resolveId, {
+          userEmailMap: normalizedUserEmailMap,
+        });
         if (uniqueFilter) {
-          let fallbackQuery = spec.model.findOne(uniqueFilter);
-          if (spec.pgTable === 'User') {
-            fallbackQuery = fallbackQuery.select('+password');
-          }
-          mongoDoc = await fallbackQuery.lean();
+          mongoDoc = await spec.model.findOne(uniqueFilter).lean();
         }
       }
 
       if (!mongoDoc) {
-        missingSamples++;
+        if (spec.pgTable === 'RefreshToken' && row.expiresAt && new Date(row.expiresAt) <= now) {
+          // Expired tokens are omitted from migration or pruned by MongoDB's TTL index
+          expiredMissingSamples++;
+        } else {
+          missingSamples++;
+        }
         continue;
       }
 
       let mismatch = false;
       if (spec.pgTable === 'User') {
-        if (mongoDoc.password !== row.password || mongoDoc.email !== row.email.toLowerCase().trim()) {
+        const expectedEmail = Object.prototype.hasOwnProperty.call(normalizedUserEmailMap, row.id)
+          ? normalizedUserEmailMap[row.id]
+          : row.email.toLowerCase().trim();
+        if (mongoDoc.password !== row.password || mongoDoc.email !== expectedEmail) {
           mismatch = true;
         }
       }
       if (spec.pgTable === 'ProfileAnalysis') {
         if (
-          JSON.stringify(mongoDoc.inputSnapshot) !== JSON.stringify(row.inputSnapshot) ||
-          JSON.stringify(mongoDoc.analysisResult) !== JSON.stringify(row.analysisResult)
+          !deepEqual(mongoDoc.inputSnapshot, row.inputSnapshot) ||
+          !deepEqual(mongoDoc.analysisResult, row.analysisResult)
         ) {
           mismatch = true;
         }
@@ -120,19 +217,26 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = 
       }
     }
 
+    const countOk =
+      spec.pgTable === 'RefreshToken'
+        ? destinationUnexpiredCount >= unexpiredSourceCount
+        : destinationCount >= sourceCount;
+
     results.push({
       table: spec.pgTable,
       sourceCount,
       destinationCount,
+      unexpiredSourceCount,
+      expiredSourceCount,
+      destinationUnexpiredCount,
+      destinationExpiredCount,
       matchedSamples,
       missingSamples,
+      expiredMissingSamples,
       mismatchedSamples,
       orphanCount,
       status:
-        destinationCount >= sourceCount &&
-        missingSamples === 0 &&
-        mismatchedSamples === 0 &&
-        orphanCount === 0
+        countOk && missingSamples === 0 && mismatchedSamples === 0 && orphanCount === 0
           ? 'PASS'
           : 'FAIL',
     });
@@ -141,16 +245,8 @@ export const verifyMigration = async ({ pgClient, sampleLimit = 25, stateFile = 
   return results;
 };
 
-const parseCliArgs = (argv) => {
-  const args = {};
-  for (const arg of argv) {
-    if (arg.startsWith('--state-file=')) args.stateFile = arg.split('=')[1];
-  }
-  return args;
-};
-
 const main = async () => {
-  const cli = parseCliArgs(process.argv.slice(2));
+  const cli = parseMigrationCliArgs(process.argv.slice(2));
   const pgUrl = process.env.POSTGRES_URL || process.env.SOURCE_DATABASE_URL || process.env.DIRECT_URL;
   if (!pgUrl || !pgUrl.startsWith('postgres')) {
     console.error(
@@ -168,16 +264,39 @@ const main = async () => {
   }
 
   const { Client } = pgModule.default || pgModule;
-  const pgClient = new Client({ connectionString: pgUrl });
+  const pgClient = new Client(buildPgConnectionConfig(pgUrl));
 
   try {
+    if (!cli.countOnly) {
+      await connectToExplicitTargetDb({
+        targetDb: cli.targetDb,
+        dryRun: true,
+        allowWrites: false,
+      });
+    }
+
     await pgClient.connect();
-    await connectDB();
+
+    if (cli.countOnly) {
+      const { counts, total, prismaMigrationsCount } = await getAuthoritativePostgresCounts(pgClient);
+      console.log('\n=== AUTHORITATIVE POSTGRESQL TABLE COUNTS (READ-ONLY) ===');
+      console.table(counts);
+      console.log(`Total across ${counts.length} application tables: ${total}`);
+      if (prismaMigrationsCount !== null) {
+        console.log(`_prisma_migrations count (tracked separately): ${prismaMigrationsCount}`);
+      }
+      return;
+    }
 
     const defaultStateFile = path.resolve(__dirname, '../../.migration-checkpoint.json');
+    const userIdMap = loadJsonMapFile(cli.userMap, 'user-map');
+    const userEmailMap = loadJsonMapFile(cli.userEmailMap, 'user-email-map');
     const report = await verifyMigration({
       pgClient,
+      sampleLimit: cli.sampleLimit || 25,
       stateFile: cli.stateFile || (fs.existsSync(defaultStateFile) ? defaultStateFile : null),
+      userEmailMap,
+      userIdMap,
     });
     console.table(report);
 

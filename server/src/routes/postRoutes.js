@@ -10,16 +10,16 @@ import {
   createComment,
   getComments
 } from '../controllers/postController.js';
-import { protect } from '../middlewares/authMiddleware.js';
+import { protect, optionalProtect } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
 router.route('/')
   .post(protect, createPost)
-  .get(getPosts);
+  .get(optionalProtect, getPosts);
 
 router.route('/:id')
-  .get(getPostById)
+  .get(optionalProtect, getPostById)
   .put(protect, updatePost)
   .delete(protect, deletePost);
 

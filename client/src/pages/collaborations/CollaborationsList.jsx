@@ -10,19 +10,21 @@ export default function CollaborationsList() {
   const { user } = useAuth();
 
   useEffect(() => {
-    fetchWorkspaces();
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get('/matching/requests/accepted');
+        if (active) setWorkspaces(data.data || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
-
-  const fetchWorkspaces = async () => {
-    try {
-      const { data } = await api.get('/matching/requests/accepted');
-      setWorkspaces(data.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="max-w-6xl mx-auto pb-12 space-y-8 animate-fade-in">

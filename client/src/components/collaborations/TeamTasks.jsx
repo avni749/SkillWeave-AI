@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Plus, CheckCircle, Circle, Clock, MoreHorizontal, User as UserIcon } from 'lucide-react';
 import api from '../../services/api';
 import { useSocket } from '../../context/SocketContext';
-import { useAuth } from '../../hooks/useAuth';
 
 export default function TeamTasks({ roomId, members }) {
   const [tasks, setTasks] = useState([]);
@@ -11,29 +10,36 @@ export default function TeamTasks({ roomId, members }) {
   const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const { socket } = useSocket();
-  const { user } = useAuth();
 
   useEffect(() => {
-    fetchTasks();
+    let active = true;
+    const loadTasks = async () => {
+      try {
+        const { data } = await api.get(`/collaborations/${roomId}/tasks`);
+        if (active) setTasks(data);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    loadTasks();
+
     if (socket) {
       const handleTaskUpdate = (data) => {
         if (data.roomId === roomId) {
-          fetchTasks(); 
+          loadTasks();
         }
       };
       socket.on('team_task_updated', handleTaskUpdate);
-      return () => socket.off('team_task_updated', handleTaskUpdate);
+      return () => {
+        active = false;
+        socket.off('team_task_updated', handleTaskUpdate);
+      };
     }
-  }, [roomId, socket]);
 
-  const fetchTasks = async () => {
-    try {
-      const { data } = await api.get(`/collaborations/${roomId}/tasks`);
-      setTasks(data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [roomId, socket]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -46,7 +52,9 @@ export default function TeamTasks({ roomId, members }) {
       setDescription('');
       setAssigneeId('');
       if (socket) socket.emit('team_task_updated', { roomId, task: data, action: 'create' });
-    } catch (err) {}
+    } catch {
+      // Preserve form state on error
+    }
   };
 
   const handleStatusChange = async (taskId, status) => {
@@ -54,13 +62,9 @@ export default function TeamTasks({ roomId, members }) {
       const { data } = await api.put(`/collaborations/${roomId}/tasks/${taskId}/status`, { status });
       setTasks(tasks.map(t => t.id === taskId ? data : t));
       if (socket) socket.emit('team_task_updated', { roomId, task: data, action: 'status' });
-    } catch (err) {}
-  };
-
-  const StatusIcon = ({ status }) => {
-    if (status === 'COMPLETED') return <CheckCircle className="w-4 h-4 text-[var(--color-success)]" />;
-    if (status === 'IN_PROGRESS') return <Clock className="w-4 h-4 text-yellow-500" />;
-    return <Circle className="w-4 h-4 text-[var(--color-text-muted)]" />;
+    } catch {
+      // Keep current status on error
+    }
   };
 
   const renderTaskCard = (task) => (

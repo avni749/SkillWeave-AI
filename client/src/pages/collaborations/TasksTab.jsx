@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useSocket } from '../../context/SocketContext';
@@ -22,9 +22,26 @@ export default function TasksTab({ workspaceId, partner }) {
     assigneeId: ''
   });
 
-  useEffect(() => {
-    fetchTasks();
+  const loadTasks = useCallback(async () => {
+    const { data } = await api.get(`/matching/workspace/${workspaceId}/tasks`);
+    setTasks(data.data);
   }, [workspaceId]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        await loadTasks();
+      } catch {
+        if (active) toast.error('Failed to load tasks');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadTasks]);
 
   useEffect(() => {
     if (socket) {
@@ -32,9 +49,9 @@ export default function TasksTab({ workspaceId, partner }) {
 
       const handleTaskUpdated = (data) => {
         if (data.workspaceId === workspaceId) {
-          if (data.action === 'created') {
-            setTasks(prev => [data.task, ...prev]);
-          } else if (data.action === 'updated') {
+          if (data.action === 'created' && data.task) {
+            setTasks(prev => (prev.some(t => t.id === data.task.id) ? prev : [data.task, ...prev]));
+          } else if (data.action === 'updated' && data.task) {
             setTasks(prev => prev.map(t => t.id === data.task.id ? data.task : t));
           } else if (data.action === 'deleted') {
             setTasks(prev => prev.filter(t => t.id !== data.taskId));
@@ -46,21 +63,9 @@ export default function TasksTab({ workspaceId, partner }) {
 
       return () => {
         socket.off('workspace_task_updated', handleTaskUpdated);
-        socket.emit('leave_workspace', workspaceId);
       };
     }
   }, [socket, workspaceId]);
-
-  const fetchTasks = async () => {
-    try {
-      const { data } = await api.get(`/matching/workspace/${workspaceId}/tasks`);
-      setTasks(data.data);
-    } catch (err) {
-      toast.error('Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const openCreateModal = () => {
     setEditTask(null);
@@ -94,7 +99,7 @@ export default function TasksTab({ workspaceId, partner }) {
         toast.success('Task updated');
       } else {
         const { data } = await api.post(`/matching/workspace/${workspaceId}/tasks`, formData);
-        setTasks(prev => [data.data, ...prev]);
+        setTasks(prev => (prev.some(t => t.id === data.data.id) ? prev : [data.data, ...prev]));
         socket?.emit('workspace_task_updated', { workspaceId, action: 'created', task: data.data });
         toast.success('Task created');
       }
@@ -109,7 +114,7 @@ export default function TasksTab({ workspaceId, partner }) {
       const { data } = await api.put(`/matching/tasks/${taskId}`, { status: newStatus });
       setTasks(prev => prev.map(t => t.id === data.data.id ? data.data : t));
       socket?.emit('workspace_task_updated', { workspaceId, action: 'updated', task: data.data });
-    } catch (err) {
+    } catch {
       toast.error('Failed to update status');
     }
   };
@@ -121,7 +126,7 @@ export default function TasksTab({ workspaceId, partner }) {
       setTasks(prev => prev.filter(t => t.id !== taskId));
       socket?.emit('workspace_task_updated', { workspaceId, action: 'deleted', taskId });
       toast.success('Task deleted');
-    } catch (err) {
+    } catch {
       toast.error('Failed to delete task');
     }
   };
@@ -229,7 +234,7 @@ export default function TasksTab({ workspaceId, partner }) {
                     
                     {task.assigneeId && (
                       <span className="text-[var(--color-text-muted)] flex items-center gap-1 bg-[var(--color-base)] px-2 py-0.5 rounded-md border border-[var(--color-border)]">
-                        Assignee: <span className="text-[var(--color-text-main)] font-medium">{task.assigneeId === user.id ? 'You' : partner.name}</span>
+                        Assignee: <span className="text-[var(--color-text-main)] font-medium">{task.assigneeId === user?.id ? 'You' : (partner?.name || 'Partner')}</span>
                       </span>
                     )}
                   </div>
@@ -302,8 +307,8 @@ export default function TasksTab({ workspaceId, partner }) {
                     className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="">Unassigned</option>
-                    <option value={user.id}>You ({user.name})</option>
-                    <option value={partner.id}>{partner.name}</option>
+                    {user && <option value={user.id}>You ({user.name})</option>}
+                    {partner && <option value={partner.id}>{partner.name}</option>}
                   </select>
                 </div>
               </div>

@@ -7,29 +7,44 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadUser = async () => {
+  const refreshUser = async () => {
     try {
       const token = localStorage.getItem('accessToken');
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+      if (!token) return null;
       const { data } = await api.get('/auth/me');
       setUser(data.user);
-    } catch (error) {
-      if (error.response?.status !== 401) {
-        console.error('Error loading user:', error);
-      }
-      setUser(null);
-      localStorage.removeItem('accessToken');
-      delete api.defaults.headers.common['Authorization'];
-    } finally {
-      setLoading(false);
+      return data.user;
+    } catch {
+      return null;
     }
   };
 
   useEffect(() => {
-    loadUser();
+    let active = true;
+    const initAuth = async () => {
+      try {
+        const token = localStorage.getItem('accessToken');
+        if (!token) {
+          if (active) setLoading(false);
+          return;
+        }
+        const { data } = await api.get('/auth/me');
+        if (active) setUser(data.user);
+      } catch (error) {
+        if (error.response?.status !== 401) {
+          console.error('Error loading user:', error);
+        }
+        if (active) setUser(null);
+        localStorage.removeItem('accessToken');
+        delete api.defaults.headers.common['Authorization'];
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    initAuth();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = async (email, password) => {
@@ -37,6 +52,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('accessToken', data.accessToken);
     api.defaults.headers.common['Authorization'] = `Bearer ${data.accessToken}`;
     setUser(data.user);
+    await refreshUser();
     return data;
   };
 
@@ -59,7 +75,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

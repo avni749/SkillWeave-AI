@@ -21,6 +21,7 @@ refreshTokenSchema.virtual('id').get(function () {
 });
 
 refreshTokenSchema.index({ userId: 1 });
+refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const RefreshToken = mongoose.models.RefreshToken || mongoose.model('RefreshToken', refreshTokenSchema);
 export default RefreshToken;

@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 import { Loader2, Save } from 'lucide-react';
 
 const EditProfile = () => {
   const navigate = useNavigate();
+  const { setUser, refreshUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -12,6 +14,7 @@ const EditProfile = () => {
   const [profilePicture, setProfilePicture] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [userName, setUserName] = useState('');
+  const [skillLevels, setSkillLevels] = useState({});
 
   const [formData, setFormData] = useState({
     bio: '',
@@ -31,11 +34,11 @@ const EditProfile = () => {
     const fetchData = async () => {
       try {
         const [profileRes, prefRes] = await Promise.all([
-          api.get('/profiles/me').catch(e => {
-            if (e.response?.status === 404) return { data: { profile: null } };
-            throw e;
+          api.get('/profiles/me').catch((err) => {
+            if (err.response?.status === 404) return { data: { profile: null } };
+            throw err;
           }),
-          api.get('/matching/preferences').catch(e => ({ data: { data: {} } }))
+          api.get('/matching/preferences').catch(() => ({ data: { data: {} } }))
         ]);
         
         const profile = profileRes.data.profile;
@@ -44,7 +47,16 @@ const EditProfile = () => {
         if (!profile) {
           setIsNew(true);
         } else {
-          const skillsString = profile.user?.userSkills?.map(s => s.skill.name).join(', ') || '';
+          const loadedSkills = (profile.user?.userSkills || []).filter((s) => s.skill?.name);
+          const skillsString = loadedSkills.map((s) => s.skill.name).join(', ');
+          const loadedLevels = {};
+          for (const s of loadedSkills) {
+            const key = s.skill.name.trim().toLowerCase();
+            if (key && s.level) {
+              loadedLevels[key] = s.level;
+            }
+          }
+          setSkillLevels(loadedLevels);
           setProfilePicture(profile.profilePicture || null);
           setUserName(profile.user?.name || '');
 
@@ -62,7 +74,7 @@ const EditProfile = () => {
             domainsString: prefs.domains?.join(', ') || ''
           });
         }
-      } catch (err) {
+      } catch {
         setError('Failed to load profile data');
       } finally {
         setLoading(false);
@@ -94,6 +106,14 @@ const EditProfile = () => {
       try {
         const { data } = await api.put('/profiles/me/avatar', { profilePicture: base64String });
         setProfilePicture(data.profilePicture);
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                profile: { ...(prev.profile || {}), profilePicture: data.profilePicture ?? null },
+              }
+            : prev
+        );
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to upload image');
       } finally {
@@ -109,11 +129,38 @@ const EditProfile = () => {
     try {
       await api.put('/profiles/me/avatar', { profilePicture: null });
       setProfilePicture(null);
-    } catch (err) {
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: { ...(prev.profile || {}), profilePicture: null },
+            }
+          : prev
+      );
+    } catch {
       setError('Failed to remove image');
     } finally {
       setUploadingImage(false);
     }
+  };
+
+  const parsedSkillNames = [];
+  const seenParsedSkillNames = new Set();
+  for (const rawSkill of formData.skillsString.split(',')) {
+    const trimmed = rawSkill.trim();
+    const key = trimmed.toLowerCase();
+    if (trimmed && !seenParsedSkillNames.has(key)) {
+      seenParsedSkillNames.add(key);
+      parsedSkillNames.push(trimmed);
+    }
+  }
+
+  const handleSkillLevelChange = (skillName, level) => {
+    const key = skillName.trim().toLowerCase();
+    setSkillLevels((prev) => ({
+      ...prev,
+      [key]: level,
+    }));
   };
 
   const handleChange = (e) => {
@@ -129,11 +176,10 @@ const EditProfile = () => {
     setError(null);
 
     try {
-      const skills = formData.skillsString
-        .split(',')
-        .map(s => s.trim())
-        .filter(s => s)
-        .map(name => ({ name, level: 'Intermediate' })); // Defaulting to Intermediate for simplicity
+      const skills = parsedSkillNames.map((name) => ({
+        name,
+        level: skillLevels[name.toLowerCase()] || 'Intermediate',
+      }));
 
       const payload = {
         ...formData,
@@ -156,6 +202,7 @@ const EditProfile = () => {
       }
 
       await api.put('/matching/preferences', prefPayload);
+      await refreshUser?.();
 
       navigate('/profile');
     } catch (err) {
@@ -289,6 +336,33 @@ const EditProfile = () => {
                 placeholder="e.g. React, Node.js, Python"
                 className="w-full px-3.5 py-2 border border-[var(--color-border-strong)] rounded-lg focus:outline-none focus:border-[var(--color-primary-500)] bg-[var(--color-base)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] text-sm"
               />
+              {parsedSkillNames.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {parsedSkillNames.map((skillName) => {
+                    const currentLevel = skillLevels[skillName.toLowerCase()] || 'Intermediate';
+                    const isCustomLevel = !['Beginner', 'Intermediate', 'Advanced'].includes(currentLevel);
+                    return (
+                      <div
+                        key={skillName.toLowerCase()}
+                        className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--color-base)] border border-[var(--color-border)] text-xs"
+                      >
+                        <span className="font-medium text-[var(--color-text-main)]">{skillName}</span>
+                        <select
+                          aria-label={`Skill level for ${skillName}`}
+                          value={currentLevel}
+                          onChange={(e) => handleSkillLevelChange(skillName, e.target.value)}
+                          className="bg-transparent text-[var(--color-primary-500)] font-medium focus:outline-none cursor-pointer"
+                        >
+                          <option value="Beginner">Beginner</option>
+                          <option value="Intermediate">Intermediate</option>
+                          <option value="Advanced">Advanced</option>
+                          {isCustomLevel && <option value={currentLevel}>{currentLevel}</option>}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div>

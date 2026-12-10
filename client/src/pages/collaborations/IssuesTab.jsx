@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useSocket } from '../../context/SocketContext';
-import { AlertCircle, CheckCircle2, Circle, Clock, Plus, Trash2, Edit2, X, Flag } from 'lucide-react';
+import { Plus, Trash2, Edit2, X, Flag } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function IssuesTab({ workspaceId, partner }) {
@@ -26,7 +26,22 @@ export default function IssuesTab({ workspaceId, partner }) {
   });
 
   useEffect(() => {
-    fetchIssues();
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.get(`/matching/workspace/${workspaceId}/issues`);
+        if (active && res.data.success) {
+          setIssues(res.data.data);
+        }
+      } catch {
+        if (active) toast.error('Failed to load issues');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [workspaceId]);
 
   useEffect(() => {
@@ -35,7 +50,7 @@ export default function IssuesTab({ workspaceId, partner }) {
 
       const handleIssueCreated = (newIssue) => {
         if (newIssue.workspaceId === workspaceId) {
-          setIssues(prev => [newIssue, ...prev]);
+          setIssues(prev => (prev.some(i => i.id === newIssue.id) ? prev : [newIssue, ...prev]));
         }
       };
 
@@ -60,19 +75,6 @@ export default function IssuesTab({ workspaceId, partner }) {
       };
     }
   }, [socket, workspaceId]);
-
-  const fetchIssues = async () => {
-    try {
-      const res = await api.get(`/matching/workspace/${workspaceId}/issues`);
-      if (res.data.success) {
-        setIssues(res.data.data);
-      }
-    } catch (error) {
-      toast.error('Failed to load issues');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const openCreateModal = () => {
     setEditIssue(null);
@@ -139,7 +141,7 @@ export default function IssuesTab({ workspaceId, partner }) {
         setIssues(prev => prev.filter(i => i.id !== issueId));
         toast.success('Issue deleted');
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to delete issue');
     }
   };
@@ -150,7 +152,7 @@ export default function IssuesTab({ workspaceId, partner }) {
       if (res.data.success) {
         setIssues(prev => prev.map(i => i.id === issueId ? res.data.data : i));
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to update status');
     }
   };
@@ -272,11 +274,11 @@ export default function IssuesTab({ workspaceId, partner }) {
               
               <div className="w-full pt-3 border-t border-[var(--color-border)] flex items-center justify-between text-xs text-[var(--color-text-muted)]">
                 <div>
-                   Created by <span className="font-medium text-[var(--color-text-main)]">{issue.creator?.id === user.id ? 'You' : (issue.creator?.name || 'Unknown')}</span>
+                   Created by <span className="font-medium text-[var(--color-text-main)]">{issue.creator?.id === user?.id ? 'You' : (issue.creator?.name || 'Unknown')}</span>
                 </div>
                 {issue.assigneeId && (
                   <div className="flex items-center gap-1 bg-[var(--color-base)] px-2 py-1 rounded-md border border-[var(--color-border)]">
-                    Assignee: <span className="text-[var(--color-text-main)] font-medium">{issue.assigneeId === user.id ? 'You' : partner.name}</span>
+                    Assignee: <span className="text-[var(--color-text-main)] font-medium">{issue.assigneeId === user?.id ? 'You' : (partner?.name || 'Partner')}</span>
                   </div>
                 )}
               </div>
@@ -337,8 +339,8 @@ export default function IssuesTab({ workspaceId, partner }) {
                     className="w-full bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg px-3 py-2 text-[var(--color-text-main)] focus:outline-none focus:border-[var(--color-primary-500)]"
                   >
                     <option value="">Unassigned</option>
-                    <option value={user.id}>You ({user.name})</option>
-                    <option value={partner.id}>{partner.name}</option>
+                    {user && <option value={user.id}>You ({user.name})</option>}
+                    {partner && <option value={partner.id}>{partner.name}</option>}
                   </select>
                 </div>
               </div>

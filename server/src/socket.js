@@ -1,10 +1,12 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import User from './models/User.js';
 import Conversation from './models/Conversation.js';
 import Message from './models/Message.js';
 import CollaborationRequest from './models/CollaborationRequest.js';
 import CollaborationRoomMember from './models/CollaborationRoomMember.js';
 import TeamMessage from './models/TeamMessage.js';
+import { socketCorsOptions } from './config/cors.js';
 import { createNotification } from './services/notificationService.js';
 import { formatDoc, loadUsersWithProfilesMap } from './utils/dbHelpers.js';
 
@@ -13,17 +15,8 @@ let io;
 const onlineUsers = new Map();
 
 export const initSocket = (httpServer) => {
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    process.env.CLIENT_URL,
-  ].filter(Boolean);
-
   io = new Server(httpServer, {
-    cors: {
-      origin: allowedOrigins,
-      credentials: true,
-    },
+    cors: socketCorsOptions,
   });
 
   // Authentication middleware
@@ -35,7 +28,11 @@ export const initSocket = (httpServer) => {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      socket.user = { id: decoded.id };
+      const user = await User.findById(decoded.id).select('_id').lean();
+      if (!user) {
+        return next(new Error('Authentication error'));
+      }
+      socket.user = { id: String(user._id) };
       next();
     } catch {
       next(new Error('Authentication error'));
@@ -79,9 +76,13 @@ export const initSocket = (httpServer) => {
     socket.on('join_workspace', async (workspaceId) => {
       try {
         const workspace = await CollaborationRequest.findById(workspaceId)
-          .select('senderId receiverId')
+          .select('senderId receiverId status')
           .lean();
-        if (workspace && (workspace.senderId === userId || workspace.receiverId === userId)) {
+        if (
+          workspace &&
+          workspace.status === 'ACCEPTED' &&
+          (workspace.senderId === userId || workspace.receiverId === userId)
+        ) {
           socket.join(`workspace_${workspaceId}`);
         }
       } catch (err) {
@@ -254,9 +255,13 @@ export const initSocket = (httpServer) => {
       try {
         if (!data?.workspaceId) return;
         const workspace = await CollaborationRequest.findById(data.workspaceId)
-          .select('senderId receiverId')
+          .select('senderId receiverId status')
           .lean();
-        if (workspace && (workspace.senderId === userId || workspace.receiverId === userId)) {
+        if (
+          workspace &&
+          workspace.status === 'ACCEPTED' &&
+          (workspace.senderId === userId || workspace.receiverId === userId)
+        ) {
           socket.to(`workspace_${data.workspaceId}`).emit('workspace_task_updated', data);
         }
       } catch (err) {

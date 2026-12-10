@@ -44,14 +44,25 @@ export const createRoom = async (req, res, next) => {
   try {
     const { name, description, memberIds } = req.body;
 
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ message: 'Room name is required' });
+    }
+
+    const uniqueMemberIds = [...new Set([req.user.id, ...(Array.isArray(memberIds) ? memberIds : [])].filter(Boolean))];
+    const existingUsers = await User.find({ _id: { $in: uniqueMemberIds } })
+      .select('_id')
+      .lean();
+    if (existingUsers.length !== uniqueMemberIds.length) {
+      return res.status(400).json({ message: 'One or more member user IDs were not found' });
+    }
+
     const roomDoc = await CollaborationRoom.create({
-      name,
+      name: String(name).trim(),
       description: description ?? null,
       creatorId: req.user.id,
     });
     const room = formatDoc(roomDoc);
 
-    const uniqueMemberIds = [...new Set([req.user.id, ...(memberIds || [])].filter(Boolean))];
     const memberDocs = await CollaborationRoomMember.insertMany(
       uniqueMemberIds.map((uid) => ({ roomId: room.id, userId: uid }))
     );
@@ -162,6 +173,10 @@ export const addMember = async (req, res, next) => {
     const { roomId } = req.params;
     const { userId } = req.body;
 
+    if (!userId) {
+      return res.status(400).json({ message: 'userId is required' });
+    }
+
     const checkMembership = await CollaborationRoomMember.findOne({
       roomId,
       userId: req.user.id,
@@ -171,6 +186,11 @@ export const addMember = async (req, res, next) => {
 
     if (!checkMembership) {
       return res.status(403).json({ message: 'Not authorized to add members' });
+    }
+
+    const targetUser = await User.findById(userId).select('_id').lean();
+    if (!targetUser) {
+      return res.status(404).json({ message: 'User not found' });
     }
 
     const existing = await CollaborationRoomMember.findOne({ roomId, userId })
@@ -260,6 +280,10 @@ export const createTask = async (req, res, next) => {
     const { roomId } = req.params;
     const { title, description, assigneeId } = req.body;
 
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ message: 'Task title is required' });
+    }
+
     const membership = await CollaborationRoomMember.findOne({
       roomId,
       userId: req.user.id,
@@ -269,9 +293,21 @@ export const createTask = async (req, res, next) => {
 
     if (!membership) return res.status(403).json({ message: 'Unauthorized' });
 
+    if (assigneeId) {
+      const assigneeMembership = await CollaborationRoomMember.findOne({
+        roomId,
+        userId: assigneeId,
+      })
+        .select('_id')
+        .lean();
+      if (!assigneeMembership) {
+        return res.status(400).json({ message: 'Assignee must be a room member' });
+      }
+    }
+
     const taskDoc = await Task.create({
       roomId,
-      title,
+      title: String(title).trim(),
       description: description ?? null,
       assigneeId: assigneeId || null,
       creatorId: req.user.id,
@@ -311,7 +347,7 @@ export const updateTaskStatus = async (req, res, next) => {
     const taskDoc = await Task.findOneAndUpdate(
       { _id: taskId, roomId },
       { $set: { status } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     if (!taskDoc) {

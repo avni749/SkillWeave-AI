@@ -1,11 +1,23 @@
 import { z } from 'zod';
 
+const boundedStringArray = (fieldName, maxItems = 50, maxLength = 100) =>
+  z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(maxLength, `${fieldName} items must be at most ${maxLength} characters`)
+    )
+    .max(maxItems, `${fieldName} cannot exceed ${maxItems} items`)
+    .transform((items) => [...new Set(items.filter(Boolean))])
+    .optional();
+
 export const collaborationPreferenceSchema = z.object({
-  lookingForSkills: z.array(z.string()).optional().default([]),
-  preferredTechs: z.array(z.string()).optional().default([]),
-  projectInterests: z.array(z.string()).optional().default([]),
-  collaborationGoals: z.array(z.string()).optional().default([]),
-  preferredTeamRoles: z.array(z.string()).optional().default([]),
-  topics: z.array(z.string()).optional().default([]),
-  domains: z.array(z.string()).optional().default([])
+  lookingForSkills: boundedStringArray('lookingForSkills'),
+  preferredTechs: boundedStringArray('preferredTechs'),
+  projectInterests: boundedStringArray('projectInterests'),
+  collaborationGoals: boundedStringArray('collaborationGoals'),
+  preferredTeamRoles: boundedStringArray('preferredTeamRoles'),
+  topics: boundedStringArray('topics'),
+  domains: boundedStringArray('domains'),
 });

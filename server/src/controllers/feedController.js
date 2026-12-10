@@ -8,7 +8,7 @@ export const getFeed = async (req, res) => {
   try {
     const { page = 1, limit = 10 } = req.query;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
     const userId = req.user.id;
 
@@ -26,7 +26,7 @@ export const getFeed = async (req, res) => {
     const postIds = postDocs.map((p) => String(p._id));
     const authorIds = postDocs.map((p) => p.authorId);
 
-    const [authorMap, likeCounts, commentCounts] = await Promise.all([
+    const [authorMap, likeCounts, commentCounts, userLikes] = await Promise.all([
       loadUsersWithProfilesMap(authorIds, {
         userFields: 'name',
         profileFields: 'userId profilePicture targetRole',
@@ -43,10 +43,14 @@ export const getFeed = async (req, res) => {
             { $group: { _id: '$postId', count: { $sum: 1 } } },
           ])
         : Promise.resolve([]),
+      postIds.length > 0
+        ? Like.find({ postId: { $in: postIds }, authorId: userId }).select('postId').lean()
+        : Promise.resolve([]),
     ]);
 
     const likeMap = new Map(likeCounts.map((item) => [String(item._id), item.count]));
     const commentMap = new Map(commentCounts.map((item) => [String(item._id), item.count]));
+    const likedPostIds = new Set(userLikes.map((item) => String(item.postId)));
 
     const posts = postDocs.map((doc) => {
       const post = formatDoc(doc);
@@ -55,6 +59,7 @@ export const getFeed = async (req, res) => {
         likes: likeMap.get(post.id) || 0,
         comments: commentMap.get(post.id) || 0,
       };
+      post.isLiked = likedPostIds.has(post.id);
       return post;
     });
 

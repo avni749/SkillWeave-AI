@@ -34,21 +34,23 @@ const NotificationBell = () => {
   const dropdownRef = useRef(null);
   const { socket } = useSocket();
 
-  const fetchNotifications = async () => {
-    try {
-      const { data } = await api.get('/notifications');
-      const list = Array.isArray(data) ? data : [];
-      setNotifications(list);
-      setUnreadCount(list.filter((n) => !n.isRead).length);
-    } catch (error) {
-      console.error('Error fetching notifications:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchNotifications();
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const { data } = await api.get('/notifications');
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setNotifications(list);
+        setUnreadCount(list.filter((n) => !n.isRead).length);
+      } catch (error) {
+        console.error('Error fetching notifications:', error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadNotifications();
+
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setShow(false);
@@ -68,6 +70,7 @@ const NotificationBell = () => {
       socket.on('new_notification', handleNewNotif);
 
       return () => {
+        active = false;
         document.removeEventListener('mousedown', handleClickOutside);
         document.removeEventListener('keydown', handleEscape);
         socket.off('new_notification', handleNewNotif);
@@ -75,6 +78,7 @@ const NotificationBell = () => {
     }
 
     return () => {
+      active = false;
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };

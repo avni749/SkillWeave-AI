@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import Profile from '../models/Profile.js';
 import ProfileAnalysis from '../models/ProfileAnalysis.js';
 import { profileAnalysisSchema } from '../validators/aiValidator.js';
-import { formatDoc, formatDocs, loadUserSkillsMap } from '../utils/dbHelpers.js';
+import { formatDoc, formatDocs, getZodErrorMessage, loadUserSkillsMap } from '../utils/dbHelpers.js';
 
 export const analyzeProfile = async (req, res) => {
   try {
@@ -70,12 +70,16 @@ export const analyzeProfile = async (req, res) => {
         config: {
           responseMimeType: 'application/json',
           temperature: 0.7,
+          abortSignal: AbortSignal.timeout(25000),
         },
       });
       aiResponseText = response.text;
     } catch (aiError) {
-      console.error('AI Provider Error:', aiError);
-      if (aiError.status === 429) {
+      console.error('AI Provider Error:', aiError?.message || aiError);
+      if (aiError?.name === 'TimeoutError' || aiError?.name === 'AbortError') {
+        return res.status(504).json({ success: false, message: 'AI provider timed out. Please try again later.' });
+      }
+      if (aiError?.status === 429) {
         return res.status(429).json({ success: false, message: 'AI provider quota exceeded. Please try again later.' });
       }
       return res.status(502).json({ success: false, message: 'Failed to communicate with AI provider. Please try again later.' });
@@ -119,7 +123,7 @@ export const analyzeProfile = async (req, res) => {
     });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     console.error('Profile Analysis Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });

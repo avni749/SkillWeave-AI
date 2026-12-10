@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { User, Shield, UserPlus } from 'lucide-react';
+import { Shield, UserPlus } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -14,12 +14,15 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
 
   const fetchConnections = async () => {
     try {
-      // Assuming developers list or outgoing/incoming accepted requests can be used. 
-      // For simplicity, we just fetch developers and filter out current members
-      const { data } = await api.get('/users'); 
+      const { data } = await api.get('/profiles/search?limit=50');
       const memberIds = new Set(members.map(m => m.userId));
-      setAvailableUsers(data.filter(u => !memberIds.has(u.id)));
-    } catch (err) {}
+      const users = (data?.profiles || [])
+        .map(p => p.user)
+        .filter(u => u && !memberIds.has(u.id));
+      setAvailableUsers(users);
+    } catch {
+      // Ignore transient search error
+    }
   };
 
   const handleAddMember = async () => {
@@ -84,11 +87,11 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
               className="flex items-center gap-3 p-2 rounded-xl hover:bg-[var(--color-base)] transition-colors group"
             >
               <div className="relative">
-                {member.user.profile?.profilePicture ? (
-                  <img src={member.user.profile.profilePicture} alt={member.user.name} className="w-10 h-10 rounded-full object-cover" />
+                {member.user?.profile?.profilePicture ? (
+                  <img src={member.user.profile.profilePicture} alt={member.user?.name || 'Member'} className="w-10 h-10 rounded-full object-cover" />
                 ) : (
                   <div className="w-10 h-10 bg-[var(--color-primary-600)] rounded-full flex items-center justify-center text-white font-bold">
-                    {member.user.name.charAt(0)}
+                    {member.user?.name?.charAt(0) || 'U'}
                   </div>
                 )}
                 {isOnline && (
@@ -98,12 +101,12 @@ export default function TeamMembers({ members, creatorId, onlineUsers, roomId, o
               <div className="flex-grow min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium text-[var(--color-text-main)] truncate group-hover:text-[var(--color-primary-500)] transition-colors">
-                    {member.user.name}
+                    {member.user?.name || 'Member'}
                   </p>
                   {isRoomOwner && <Shield className="w-3.5 h-3.5 text-[var(--color-primary-500)]" title="Room Owner" />}
                 </div>
                 <p className="text-xs text-[var(--color-text-muted)] truncate">
-                  {member.user.profile?.targetRole || 'Developer'}
+                  {member.user?.profile?.targetRole || 'Developer'}
                 </p>
               </div>
             </Link>

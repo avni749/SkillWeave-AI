@@ -15,7 +15,7 @@ const GithubRepos = ({ username }) => {
         setLoading(true);
         const { data } = await api.get(`/github/${username}/repos`);
         setRepos((data.data || []).slice(0, 5));
-      } catch (err) {
+      } catch {
         setError('Failed to load GitHub repositories.');
       } finally {
         setLoading(false);

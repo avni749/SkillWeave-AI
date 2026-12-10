@@ -17,13 +17,18 @@ export const getDashboardStats = async (req, res, next) => {
     const convIds = userConversations.map((c) => String(c._id));
 
     const [
-      activeCollaborations,
+      roomMemberCount,
+      acceptedWorkspaceCount,
       pendingRequests,
       unreadNotifications,
       openTasks,
       unreadMessages,
     ] = await Promise.all([
       CollaborationRoomMember.countDocuments({ userId }),
+      CollaborationRequest.countDocuments({
+        $or: [{ senderId: userId }, { receiverId: userId }],
+        status: 'ACCEPTED',
+      }),
       CollaborationRequest.countDocuments({ receiverId: userId, status: 'PENDING' }),
       Notification.countDocuments({ userId, isRead: false }),
       Task.countDocuments({ assigneeId: userId, status: { $ne: 'COMPLETED' } }),
@@ -37,7 +42,7 @@ export const getDashboardStats = async (req, res, next) => {
     ]);
 
     res.json({
-      activeCollaborations,
+      activeCollaborations: roomMemberCount + acceptedWorkspaceCount,
       pendingRequests,
       unreadNotifications,
       openTasks,

@@ -13,7 +13,7 @@ const AiHistory = () => {
       try {
         const { data } = await api.get('/ai/profile-analysis/history');
         setHistory(data.data || []);
-      } catch (err) {
+      } catch {
         setError('Failed to load analysis history');
       } finally {
         setLoading(false);

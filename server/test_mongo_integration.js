@@ -7,20 +7,21 @@ const __dirname = path.dirname(__filename);
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 
+import connectDB, { buildTestMongoUri, disconnectDB } from './src/config/db.js';
+import models from './src/models/index.js';
+
 // Direct tests to isolated test database
 const baseUri = process.env.MONGODB_URI || process.env.DATABASE_URL;
-if (baseUri) {
-  const testUri = baseUri.replace(/\/([^/?]+)(\?|$)/, '/$1_test$2');
-  process.env.MONGODB_URI = testUri;
-  process.env.DATABASE_URL = testUri;
-}
-
-import connectDB, { disconnectDB } from './src/config/db.js';
-import models from './src/models/index.js';
+const testUri = buildTestMongoUri(baseUri);
+process.env.MONGODB_URI = testUri;
+process.env.DATABASE_URL = testUri;
 
 async function runTests() {
   console.log('--- STARTING COMPREHENSIVE MONGODB INTEGRATION TEST (ALL 27 MODELS) ---');
-  await connectDB();
+  const conn = await connectDB();
+  if (!conn.name || !conn.name.endsWith('_test')) {
+    throw new Error(`Refusing to run integration test against non-test database: ${conn.name}`);
+  }
 
   const ts = Date.now();
   const user1 = await models.User.create({

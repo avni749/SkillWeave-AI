@@ -16,29 +16,34 @@ export default function CollaborationRoom() {
   const [activeTab, setActiveTab] = useState('overview');
 
   useEffect(() => {
-    fetchRoom();
-    const interval = setInterval(() => {
-      if (room && socket) {
-        const memberIds = room.members.map(m => m.userId);
-        socket.emit('check_online', memberIds);
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get(`/collaborations/${roomId}`);
+        if (!active) return;
+        setRoom(data);
+        if (socket) {
+          socket.emit('check_online', data.members.map(m => m.userId));
+        }
+      } catch (err) {
+        if (active) setError(err.response?.data?.message || 'Error loading room');
+      } finally {
+        if (active) setLoading(false);
       }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [roomId, socket]);
+
+  useEffect(() => {
+    if (!room || !socket) return;
+    const memberIds = room.members.map(m => m.userId);
+    const interval = setInterval(() => {
+      socket.emit('check_online', memberIds);
     }, 15000);
     return () => clearInterval(interval);
-  }, [roomId, socket, room?.id]);
-
-  const fetchRoom = async () => {
-    try {
-      const { data } = await api.get(`/collaborations/${roomId}`);
-      setRoom(data);
-      if (socket) {
-        socket.emit('check_online', data.members.map(m => m.userId));
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Error loading room');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [socket, room]);
 
   if (loading) {
     return (
@@ -145,7 +150,7 @@ export default function CollaborationRoom() {
                       <Clock className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-sm text-[var(--color-text-main)]"><span className="font-bold">{room.creator.name}</span> created the collaboration space.</p>
+                      <p className="text-sm text-[var(--color-text-main)]"><span className="font-bold">{room.creator?.name || 'Unknown'}</span> created the collaboration space.</p>
                       <span className="text-xs text-[var(--color-text-muted)]">A while ago</span>
                     </div>
                   </div>
@@ -173,7 +178,7 @@ export default function CollaborationRoom() {
                           {isOnline && <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[var(--color-success)] border-2 border-[var(--color-card)] rounded-full"></span>}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-[var(--color-text-main)] truncate">{m.user.name}</p>
+                          <p className="text-sm font-semibold text-[var(--color-text-main)] truncate">{m.user?.name || 'Member'}</p>
                         </div>
                       </div>
                     );

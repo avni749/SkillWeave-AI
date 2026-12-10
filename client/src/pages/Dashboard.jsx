@@ -3,8 +3,7 @@ import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import { 
   Users, FolderSync, CheckSquare, MessageSquare, 
-  ChevronRight, ArrowRight, Loader2, Star, 
-  Activity, CheckCircle, GitBranch
+  ArrowRight, CheckCircle
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -39,7 +38,7 @@ const Dashboard = () => {
       .catch(err => console.error('Matching error:', err))
       .finally(() => setMatchLoading(false));
 
-    api.get('/collaborations')
+    api.get('/matching/requests/accepted')
       .then(res => {
         const collabs = res.data?.data || res.data || [];
         setCollaborations(Array.isArray(collabs) ? collabs.slice(0, 3) : []);
@@ -221,6 +220,10 @@ const Dashboard = () => {
                 <div className="h-32 bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] animate-pulse"></div>
               ) : collaborations.length > 0 ? (
                 collaborations.map(collab => {
+                  const partner = collab.senderId === user?.id ? collab.receiver : collab.sender;
+                  const title = partner?.name
+                    ? `Collaboration with ${partner.name}`
+                    : (collab.projectIdea || collab.name || 'Collaboration Workspace');
                   const tasks = collab.tasks || [];
                   const completed = tasks.filter(t => t.status === 'COMPLETED').length;
                   const progressPct = tasks.length > 0 ? Math.round((completed / tasks.length) * 100) : 0;
@@ -236,8 +239,8 @@ const Dashboard = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex justify-between items-start mb-2">
                           <Link to={`/collaborations/${collab.id}`} className="font-semibold text-lg text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] truncate">
-                            {(collab.projectIdea || collab.name || 'Collaboration Room').substring(0, 60)}
-                            {(collab.projectIdea || collab.name || '').length > 60 ? '...' : ''}
+                            {title.substring(0, 60)}
+                            {title.length > 60 ? '...' : ''}
                           </Link>
                         </div>
                         
@@ -245,18 +248,24 @@ const Dashboard = () => {
                           <div className="flex items-center gap-1.5">
                             <Users className="w-4 h-4" /> {collab.members?.length || 2} members
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <CheckSquare className="w-4 h-4" /> {completed}/{tasks.length} tasks
-                          </div>
+                          {tasks.length > 0 ? (
+                            <div className="flex items-center gap-1.5">
+                              <CheckSquare className="w-4 h-4" /> {completed}/{tasks.length} tasks
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              {partner?.profile?.targetRole || 'Active Workspace'}
+                            </div>
+                          )}
                         </div>
 
                         <div>
                           <div className="flex justify-between text-xs mb-1.5 font-medium text-[var(--color-text-main)]">
-                            <span>Progress</span>
-                            <span>{progressPct}% complete</span>
+                            <span>{tasks.length > 0 ? 'Progress' : 'Status'}</span>
+                            <span>{tasks.length > 0 ? `${progressPct}% complete` : 'Active'}</span>
                           </div>
                           <div className="h-1.5 w-full bg-[var(--color-card-hover)] rounded-full overflow-hidden">
-                            <div className="h-full bg-[var(--color-primary-500)] rounded-full transition-all duration-500" style={{ width: `${progressPct}%` }}></div>
+                            <div className="h-full bg-[var(--color-primary-500)] rounded-full transition-all duration-500" style={{ width: `${tasks.length > 0 ? progressPct : 100}%` }}></div>
                           </div>
                         </div>
                       </div>
@@ -302,7 +311,9 @@ const Dashboard = () => {
               {matchLoading ? (
                 [1,2,3].map(i => <div key={i} className="h-40 bg-[var(--color-card)] rounded-[16px] border border-[var(--color-border)] animate-pulse"></div>)
               ) : recommendations.length > 0 ? (
-                recommendations.map(rec => (
+                recommendations.map(rec => {
+                  const recSkills = rec.skills || rec.profile?.skills || [];
+                  return (
                   <div key={rec.id} className="bg-[var(--color-card)] border border-[var(--color-border)] p-6 rounded-[16px] shadow-[0_4px_20px_rgba(20,40,35,0.02)] flex flex-col md:flex-row gap-6 hover:border-[var(--color-primary-400)] transition-all">
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-4">
@@ -320,16 +331,16 @@ const Dashboard = () => {
                         </div>
                       </div>
                       
-                      {rec.profile?.skills && rec.profile.skills.length > 0 && (
+                      {recSkills.length > 0 && (
                         <div className="flex flex-wrap gap-2 mb-5">
-                          {rec.profile.skills.slice(0, 4).map(s => (
+                          {recSkills.slice(0, 4).map(s => (
                             <span key={s} className="px-2.5 py-1 bg-[var(--color-card-hover)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)] font-medium">
                               {s}
                             </span>
                           ))}
-                          {rec.profile.skills.length > 4 && (
+                          {recSkills.length > 4 && (
                             <span className="px-2.5 py-1 bg-[var(--color-card-hover)] text-[var(--color-text-secondary)] text-xs rounded-md border border-[var(--color-border)] font-medium">
-                              +{rec.profile.skills.length - 4}
+                              +{recSkills.length - 4}
                             </span>
                           )}
                         </div>
@@ -347,7 +358,8 @@ const Dashboard = () => {
                       </Link>
                     </div>
                   </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="text-center py-12 bg-[var(--color-card)] border border-[var(--color-border)] rounded-[16px] shadow-[0_4px_20px_rgba(20,40,35,0.02)]">
                   <Users className="w-10 h-10 text-[var(--color-text-muted)] mx-auto mb-3 opacity-50" />

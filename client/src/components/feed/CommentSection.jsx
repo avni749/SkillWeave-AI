@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Send, Loader2, MessageCircle } from 'lucide-react';
+import toast from 'react-hot-toast';
 import api from '../../services/api';
 import { Link } from 'react-router-dom';
 
@@ -31,15 +32,17 @@ const CommentSection = ({ postId }) => {
     if (!content.trim()) return;
     setPosting(true);
     try {
-      await api.post(`/posts/${postId}/comments`, {
-        content,
-        parentCommentId: replyingTo,
-      });
+      const payload = { content };
+      if (replyingTo) {
+        payload.parentCommentId = replyingTo;
+      }
+      await api.post(`/posts/${postId}/comments`, payload);
       setContent('');
       setReplyingTo(null);
       fetchComments();
     } catch (err) {
       console.error('Failed to post comment', err);
+      toast.error(err.response?.data?.message || 'Failed to post comment');
     } finally {
       setPosting(false);
     }

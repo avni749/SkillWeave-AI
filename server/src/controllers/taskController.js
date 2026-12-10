@@ -111,13 +111,21 @@ export const updateTask = async (req, res) => {
     if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
+    if (workspace.status !== 'ACCEPTED') {
+      return res.status(403).json({ success: false, message: 'Workspace not active' });
+    }
 
     if (assigneeId && assigneeId !== workspace.senderId && assigneeId !== workspace.receiverId) {
       return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
     }
 
     const updateFields = {};
-    if (title !== undefined) updateFields.title = title.trim();
+    if (title !== undefined) {
+      if (!String(title).trim()) {
+        return res.status(400).json({ success: false, message: 'Title cannot be empty' });
+      }
+      updateFields.title = String(title).trim();
+    }
     if (description !== undefined) updateFields.description = description?.trim() ?? null;
     if (status !== undefined) updateFields.status = status;
     if (assigneeId !== undefined) updateFields.assigneeId = assigneeId || null;
@@ -125,13 +133,16 @@ export const updateTask = async (req, res) => {
     const updatedDoc = await Task.findByIdAndUpdate(
       taskId,
       { $set: updateFields },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     const [updatedTask] = await hydrateWorkspaceTasks([updatedDoc]);
 
     res.status(200).json({ success: true, data: updatedTask });
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     console.error('updateTask error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -150,6 +161,9 @@ export const deleteTask = async (req, res) => {
 
     if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+    if (workspace.status !== 'ACCEPTED') {
+      return res.status(403).json({ success: false, message: 'Workspace not active' });
     }
 
     await Task.deleteOne({ _id: taskId });

@@ -19,6 +19,7 @@ jest.unstable_mockModule('../src/models/User.js', () => ({
 }));
 
 const { default: app } = await import('../src/app.js');
+const { socketCorsOptions } = await import('../src/config/cors.js');
 
 describe('Production CORS Configuration', () => {
   const originalClientUrl = process.env.CLIENT_URL;
@@ -127,5 +128,22 @@ describe('Production CORS Configuration', () => {
     expect(res.headers['access-control-allow-origin']).toBe(prodOrigin);
     expect(res.headers['access-control-allow-credentials']).toBe('true');
     expect(mockUserModel.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies identical comma-separated and normalized origin rules to Socket.IO CORS', async () => {
+    process.env.CLIENT_URL = ' https://app1.vercel.app/ , https://app2.vercel.app ';
+
+    const checkOrigin = (origin) =>
+      new Promise((resolve) => {
+        socketCorsOptions.origin(origin, (err, allowed) => resolve({ err, allowed }));
+      });
+
+    expect(await checkOrigin('https://app1.vercel.app')).toEqual({ err: null, allowed: true });
+    expect(await checkOrigin('https://app2.vercel.app')).toEqual({ err: null, allowed: true });
+    expect(await checkOrigin('https://skillweave-ai-five.vercel.app')).toEqual({ err: null, allowed: true });
+
+    const rejected = await checkOrigin('https://evil.example.com');
+    expect(rejected.err).toBeInstanceOf(Error);
+    expect(rejected.err.statusCode).toBe(403);
   });
 });

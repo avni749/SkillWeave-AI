@@ -7,7 +7,7 @@ import Skill from '../models/Skill.js';
 import UserSkill from '../models/UserSkill.js';
 import Profile from '../models/Profile.js';
 import CollaborationPreference from '../models/CollaborationPreference.js';
-import CollaborationRequest from '../models/CollaborationRequest.js';
+import CollaborationRequest, { buildCollaborationPairKey } from '../models/CollaborationRequest.js';
 import Task from '../models/Task.js';
 import { collaborationPreferenceSchema } from '../validators/matchingValidator.js';
 import { generateMatchExplanation } from '../services/aiMatchingService.js';
@@ -15,10 +15,12 @@ import { createNotification } from '../services/notificationService.js';
 import {
   escapeRegex,
   formatDoc,
+  getZodErrorMessage,
   loadUserDomainsMap,
   loadUserSkillsMap,
   loadUserTopicsMap,
   loadUsersWithProfilesMap,
+  upsertNamedEntity,
 } from '../utils/dbHelpers.js';
 
 const intersectSets = (currentSet, nextIds) => {
@@ -34,7 +36,7 @@ export const updatePreferences = async (req, res) => {
     const { topics, domains, ...prefData } = data;
 
     if (topics) {
-      const uniqueTopics = [...new Set(topics)];
+      const uniqueTopics = [...new Set(topics.map((t) => String(t).trim()).filter(Boolean))];
       const topicDocs =
         uniqueTopics.length > 0
           ? await Topic.find({ name: { $in: uniqueTopics } }).lean()
@@ -42,7 +44,10 @@ export const updatePreferences = async (req, res) => {
       const topicByName = new Map(topicDocs.map((t) => [t.name, String(t._id)]));
       for (const t of uniqueTopics) {
         if (!topicByName.has(t)) {
-          return res.status(400).json({ success: false, message: `Invalid topic: ${t}` });
+          const createdTopic = await upsertNamedEntity(Topic, t);
+          if (createdTopic) {
+            topicByName.set(t, String(createdTopic._id));
+          }
         }
       }
       await UserTopic.deleteMany({ userId });
@@ -54,7 +59,7 @@ export const updatePreferences = async (req, res) => {
     }
 
     if (domains) {
-      const uniqueDomains = [...new Set(domains)];
+      const uniqueDomains = [...new Set(domains.map((d) => String(d).trim()).filter(Boolean))];
       const domainDocs =
         uniqueDomains.length > 0
           ? await Domain.find({ name: { $in: uniqueDomains } }).lean()
@@ -62,7 +67,10 @@ export const updatePreferences = async (req, res) => {
       const domainByName = new Map(domainDocs.map((d) => [d.name, String(d._id)]));
       for (const d of uniqueDomains) {
         if (!domainByName.has(d)) {
-          return res.status(400).json({ success: false, message: `Invalid domain: ${d}` });
+          const createdDomain = await upsertNamedEntity(Domain, d);
+          if (createdDomain) {
+            domainByName.set(d, String(createdDomain._id));
+          }
         }
       }
       await UserDomain.deleteMany({ userId });
@@ -73,16 +81,28 @@ export const updatePreferences = async (req, res) => {
       }
     }
 
+    const updateSet = {};
+    for (const [key, value] of Object.entries(prefData)) {
+      if (value !== undefined) {
+        updateSet[key] = value;
+      }
+    }
+
+    const updateDoc =
+      Object.keys(updateSet).length > 0
+        ? { $set: updateSet, $setOnInsert: { userId } }
+        : { $set: { updatedAt: new Date() }, $setOnInsert: { userId } };
+
     const preference = await CollaborationPreference.findOneAndUpdate(
       { userId },
-      { $set: prefData, $setOnInsert: { userId } },
-      { upsert: true, returnDocument: 'after' }
+      updateDoc,
+      { upsert: true, returnDocument: 'after', runValidators: true }
     ).lean();
 
     res.status(200).json({ success: true, data: formatDoc(preference) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     console.error('Update Preferences Error:', error);
     res.status(500).json({ success: false, message: 'Server error' });
@@ -117,7 +137,7 @@ export const getRecommendations = async (req, res) => {
   try {
     const { page = 1, limit = 10, skill, technology, targetRole, interest, topic, domain } = req.query;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const take = Math.max(1, parseInt(limit, 10) || 10);
+    const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * take;
     const currentUserId = req.user.id;
 
@@ -375,15 +395,20 @@ export const sendRequest = async (req, res) => {
 
     if (senderId === receiverId) return res.status(400).json({ success: false, message: 'Cannot request yourself' });
 
-    const [existing, reverseExisting] = await Promise.all([
-      CollaborationRequest.findOne({ senderId, receiverId }).select('_id').lean(),
-      CollaborationRequest.findOne({ senderId: receiverId, receiverId: senderId }).select('_id').lean(),
-    ]);
+    const receiver = await User.findById(receiverId).select('_id').lean();
+    if (!receiver) return res.status(404).json({ success: false, message: 'User not found' });
 
-    if (existing) return res.status(400).json({ success: false, message: 'Request already sent' });
-    if (reverseExisting) return res.status(400).json({ success: false, message: 'User already requested you' });
+    const pairKey = buildCollaborationPairKey(senderId, receiverId);
+    const existing = await CollaborationRequest.findOne({ pairKey })
+      .select('senderId')
+      .lean();
 
-    const request = await CollaborationRequest.create({ senderId, receiverId });
+    if (existing) {
+      const msg = existing.senderId === receiverId ? 'User already requested you' : 'Request already sent';
+      return res.status(400).json({ success: false, message: msg });
+    }
+
+    const request = await CollaborationRequest.create({ senderId, receiverId, pairKey });
 
     await createNotification({
       userId: receiverId,
@@ -396,7 +421,17 @@ export const sendRequest = async (req, res) => {
     res.status(201).json({ success: true, data: formatDoc(request) });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({ success: false, message: 'Request already sent' });
+      const conflict = await CollaborationRequest.findOne({
+        pairKey: buildCollaborationPairKey(req.user.id, req.params.receiverId),
+      })
+        .select('senderId')
+        .lean()
+        .catch(() => null);
+      const msg =
+        conflict && conflict.senderId === req.params.receiverId
+          ? 'User already requested you'
+          : 'Request already sent';
+      return res.status(400).json({ success: false, message: msg });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -409,11 +444,14 @@ export const acceptRequest = async (req, res) => {
     const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (request.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'Request has already been processed' });
+    }
 
     const updated = await CollaborationRequest.findByIdAndUpdate(
       requestId,
       { $set: { status: 'ACCEPTED' } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     await createNotification({
@@ -437,11 +475,14 @@ export const rejectRequest = async (req, res) => {
     const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (request.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'Request has already been processed' });
+    }
 
     const updated = await CollaborationRequest.findByIdAndUpdate(
       requestId,
       { $set: { status: 'REJECTED' } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     res.status(200).json({ success: true, data: formatDoc(updated) });

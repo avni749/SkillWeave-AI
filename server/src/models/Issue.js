@@ -7,7 +7,7 @@ const issueSchema = new mongoose.Schema(
     workspaceId: { type: String, required: true, ref: 'CollaborationRequest' },
     title: { type: String, required: true },
     description: { type: String, required: true },
-    status: { type: String, default: 'OPEN', enum: ['OPEN', 'CLOSED'] },
+    status: { type: String, default: 'OPEN', enum: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] },
     priority: { type: String, default: 'MEDIUM', enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] },
     creatorId: { type: String, required: true, ref: 'User' },
     assigneeId: { type: String, default: null, ref: 'User' },

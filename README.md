@@ -4,7 +4,7 @@ SkillWeave AI is an intelligent developer community platform designed to connect
 
 ## 🚀 Features
 
-- **Authentication**: JWT-based auth with secure HTTP-only refresh cookies.
+- **Authentication**: JWT-based auth with secure HTTP-only refresh cookies (`/forgot-password` is currently a static administrator-contact placeholder without a backend email-reset endpoint).
 - **Developer Profiles**: Customizable profiles showcasing skills, education, experience, and direct GitHub API integration.
 - **Social Feed**: Post updates, like, comment, and seamlessly follow other developers.
 - **AI Profile Analyzer**: Leverages Google's Gemini AI to instantly generate personalized career roadmaps, identify skill gaps, and suggest project recommendations based on your unique profile data.
@@ -31,17 +31,17 @@ SkillWeave AI is an intelligent developer community platform designed to connect
    cd server
    npm install
    ```
-2. Create a `.env` file in the `server` directory with the following variables:
+2. Create a `.env` file in the `server` directory (never commit real secrets):
    ```env
    NODE_ENV=development
    PORT=5000
    MONGODB_URI="mongodb://127.0.0.1:27017/skillweave"
-   DATABASE_URL="mongodb://127.0.0.1:27017/skillweave"
    JWT_SECRET="your_access_secret_key"
    JWT_EXPIRES_IN="15m"
    JWT_REFRESH_SECRET="your_refresh_secret_key"
    JWT_REFRESH_EXPIRES_IN="7d"
    GEMINI_API_KEY="your_actual_gemini_api_key"
+   GITHUB_TOKEN="optional_github_personal_access_token"
    CLIENT_URL="http://localhost:5173"
    ```
 3. Start the backend server:
@@ -49,7 +49,22 @@ SkillWeave AI is an intelligent developer community platform designed to connect
    npm run dev
    ```
 
-### 3. Frontend Setup
+### 3. Testing & Quality Checks
+- **Backend** (database-writing integration/E2E suites automatically target the isolated `skillweave_test` database, never production):
+  ```bash
+  cd server
+  npm test                   # Jest unit suites
+  npm run test:integration   # All 27 Mongoose models against skillweave_test
+  npm run test:e2e           # Full HTTP + Socket.IO E2E suite against skillweave_test
+  ```
+- **Frontend**:
+  ```bash
+  cd client
+  npm run lint               # Oxlint static analysis
+  npm run build              # Vite production build check
+  ```
+
+### 4. Frontend Setup
 1. Open a new terminal and navigate to the `client` directory:
    ```bash
    cd client
@@ -73,19 +88,23 @@ SkillWeave AI is an intelligent developer community platform designed to connect
 2. Retrieve the connection string URI.
 
 ### Backend (Render)
-This project includes a `render.yaml` configuration file for zero-config deployment.
 1. Connect your GitHub repository to Render.
-2. Select **Blueprint** deployment or create a new Web Service using the `server` root directory.
+2. Create a new **Web Service** with **Root Directory** set to `server`, **Build Command** set to `npm install`, and **Start Command** set to `npm start`.
 3. Add the following Environment Variables in the Render Dashboard:
    - `NODE_ENV`: `production`
    - `MONGODB_URI`: Your production MongoDB Atlas connection string
    - `JWT_SECRET`: A secure random string
    - `JWT_REFRESH_SECRET`: A secure random string
    - `GEMINI_API_KEY`: Your Gemini API key
-   - `CLIENT_URL`: The URL of your Vercel frontend (e.g., `https://skillweave.vercel.app`)
+   - `CLIENT_URL`: Your Vercel frontend origin (supports comma-separated values)
+   - `GITHUB_TOKEN` *(optional)*: GitHub PAT to increase GitHub REST API rate limits
+   - `MONGO_DNS_FALLBACK` *(optional)*: Disabled by default when `NODE_ENV=production`; set `true` only if the host requires public DNS fallback for Atlas SRV lookups
+
+### Historical PostgreSQL Migration
+Migrating historical Neon PostgreSQL records into MongoDB Atlas is a separate offline operation handled by `server/src/scripts/inspectMigrationConflicts.js`, `migratePostgresToMongo.js`, `verifyMigration.js`, and `backfillCollaborationPairKey.js` with explicit `--target-db` and `--confirm-production` guards. It is not executed automatically on server startup or deployment.
 
 ### Frontend (Vercel)
-This project includes a `vercel.json` file designed to handle React Router SPA rewrites.
+This project includes `client/vercel.json` configured to handle Vite React Router SPA rewrites (`/(.*) -> /index.html`).
 1. Import the project into Vercel.
 2. Set the **Root Directory** to `client`.
 3. Vercel will automatically detect Vite. 

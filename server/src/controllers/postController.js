@@ -2,7 +2,7 @@ import Post from '../models/Post.js';
 import Like from '../models/Like.js';
 import Comment from '../models/Comment.js';
 import { postSchema, commentSchema } from '../validators/socialValidator.js';
-import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
+import { formatDoc, getZodErrorMessage, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 export const createPost = async (req, res) => {
   try {
@@ -15,7 +15,7 @@ export const createPost = async (req, res) => {
     res.status(201).json({ success: true, post: formatDoc(post) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -25,7 +25,7 @@ export const getPosts = async (req, res) => {
   try {
     const { page = 1, limit = 10 } = req.query;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
     const skip = (pageNum - 1) * limitNum;
 
     const [postDocs, total] = await Promise.all([
@@ -36,7 +36,7 @@ export const getPosts = async (req, res) => {
     const postIds = postDocs.map((p) => String(p._id));
     const authorIds = postDocs.map((p) => p.authorId);
 
-    const [authorMap, likeCounts, commentCounts] = await Promise.all([
+    const [authorMap, likeCounts, commentCounts, userLikes] = await Promise.all([
       loadUsersWithProfilesMap(authorIds, {
         userFields: 'name',
         profileFields: 'userId profilePicture',
@@ -53,10 +53,14 @@ export const getPosts = async (req, res) => {
             { $group: { _id: '$postId', count: { $sum: 1 } } },
           ])
         : Promise.resolve([]),
+      req.user && postIds.length > 0
+        ? Like.find({ postId: { $in: postIds }, authorId: req.user.id }).select('postId').lean()
+        : Promise.resolve([]),
     ]);
 
     const likeMap = new Map(likeCounts.map((item) => [String(item._id), item.count]));
     const commentMap = new Map(commentCounts.map((item) => [String(item._id), item.count]));
+    const likedPostIds = new Set(userLikes.map((item) => String(item.postId)));
 
     const posts = postDocs.map((doc) => {
       const post = formatDoc(doc);
@@ -65,6 +69,7 @@ export const getPosts = async (req, res) => {
         likes: likeMap.get(post.id) || 0,
         comments: commentMap.get(post.id) || 0,
       };
+      post.isLiked = likedPostIds.has(post.id);
       return post;
     });
 
@@ -117,13 +122,16 @@ export const updatePost = async (req, res) => {
     const updatedPost = await Post.findByIdAndUpdate(
       req.params.id,
       { $set: { content, imageUrl: imageUrl || null } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
 
     res.status(200).json({ success: true, post: formatDoc(updatedPost) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -216,7 +224,7 @@ export const createComment = async (req, res) => {
     res.status(201).json({ success: true, comment: formatDoc(comment) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -274,12 +282,15 @@ export const updateComment = async (req, res) => {
     const updatedComment = await Comment.findByIdAndUpdate(
       req.params.id,
       { $set: { content } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     ).lean();
     res.status(200).json({ success: true, comment: formatDoc(updatedComment) });
   } catch (error) {
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }

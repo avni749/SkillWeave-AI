@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { FolderSync, Activity, ChevronRight, UserCircle, Send } from 'lucide-react';
 import api from '../../services/api';
@@ -26,16 +26,66 @@ export default function Workspace() {
   const { user } = useAuth();
   const { socket, onlineUsers } = useSocket();
 
+  const scrollToBottom = useCallback(() => {
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  }, []);
+
   useEffect(() => {
-    fetchWorkspace();
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await api.get(`/matching/workspace/${id}`);
+        if (active) setWorkspace(data.data);
+      } catch (err) {
+        console.error('Error fetching workspace:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   useEffect(() => {
-    if (activeTab === 'chat' && workspace) {
-      const partner = workspace.senderId === user.id ? workspace.receiver : workspace.sender;
-      initChat(partner.id);
+    if (socket && workspace?.id) {
+      socket.emit('join_workspace', workspace.id);
+      return () => {
+        socket.emit('leave_workspace', workspace.id);
+      };
     }
-  }, [activeTab, workspace]);
+  }, [socket, workspace?.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'chat' || !workspace || !user) return;
+    const partner = workspace.senderId === user.id ? workspace.receiver : workspace.sender;
+    if (!partner?.id) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const convRes = await api.get(`/chat/conversations/${partner.id}`);
+        const cId = convRes.data.conversationId;
+        if (!active) return;
+        setConversationId(cId);
+
+        const msgRes = await api.get(`/chat/messages/${cId}`);
+        if (!active) return;
+        const loadedMessages = Array.isArray(msgRes.data?.messages)
+          ? msgRes.data.messages
+          : (Array.isArray(msgRes.data?.data) ? [...msgRes.data.data].reverse() : []);
+        setMessages(loadedMessages);
+        scrollToBottom();
+      } catch (err) {
+        console.error('Error init chat:', err);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeTab, workspace, user, scrollToBottom]);
 
   useEffect(() => {
     if (socket && conversationId) {
@@ -43,8 +93,8 @@ export default function Workspace() {
 
       const handleNewMessage = (msg) => {
         if (msg.conversationId === conversationId) {
-          setMessages(prev => [...prev, msg]);
-          socket.emit('mark_read', conversationId);
+          setMessages(prev => (prev.some(m => m.id === msg.id) ? prev : [...prev, msg]));
+          socket?.emit('mark_read', conversationId);
           scrollToBottom();
         }
       };
@@ -76,41 +126,7 @@ export default function Workspace() {
         socket.emit('leave_conversation', conversationId);
       };
     }
-  }, [socket, conversationId]);
-
-  const fetchWorkspace = async () => {
-    try {
-      const { data } = await api.get(`/matching/workspace/${id}`);
-      setWorkspace(data.data);
-    } catch (err) {
-      console.error('Error fetching workspace:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const initChat = async (partnerId) => {
-    try {
-      const convRes = await api.get(`/chat/conversations/${partnerId}`);
-      const cId = convRes.data.conversationId;
-      setConversationId(cId);
-      
-      const msgRes = await api.get(`/chat/messages/${cId}`);
-      const loadedMessages = Array.isArray(msgRes.data?.messages)
-        ? msgRes.data.messages
-        : (Array.isArray(msgRes.data?.data) ? [...msgRes.data.data].reverse() : []);
-      setMessages(loadedMessages);
-      scrollToBottom();
-    } catch (err) {
-      console.error('Error init chat:', err);
-    }
-  };
-
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 100);
-  };
+  }, [socket, conversationId, scrollToBottom]);
 
   const handleTyping = () => {
     if (socket && conversationId) {
@@ -132,6 +148,8 @@ export default function Workspace() {
     if (!newMessage.trim() || !conversationId) return;
 
     const partner = getPartner();
+    if (!partner?.id) return;
+
     const msgData = {
       conversationId,
       receiverId: partner.id, // backend doesn't need this but we can send it
@@ -140,15 +158,15 @@ export default function Workspace() {
 
     try {
       setNewMessage('');
-      socket.emit('stop_typing', conversationId);
-      socket.emit('send_message', msgData);
+      socket?.emit('stop_typing', conversationId);
+      socket?.emit('send_message', msgData);
     } catch (err) {
       console.error('Send message error:', err);
     }
   };
 
   const getPartner = () => {
-    if (!workspace) return null;
+    if (!workspace || !user) return null;
     return workspace.senderId === user.id ? workspace.receiver : workspace.sender;
   };
 
@@ -171,7 +189,9 @@ export default function Workspace() {
   }
 
   const partner = getPartner();
-  const isOnline = onlineUsers instanceof Set ? onlineUsers.has(partner.id) : onlineUsers?.includes?.(partner.id);
+  const isOnline = partner?.id
+    ? (onlineUsers instanceof Set ? onlineUsers.has(partner.id) : onlineUsers?.includes?.(partner.id))
+    : false;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
@@ -185,7 +205,7 @@ export default function Workspace() {
             <span className="text-[var(--color-primary-500)]">Workspace</span>
           </div>
           <h1 className="text-2xl font-bold text-[var(--color-text-main)] flex items-center gap-3 mt-1.5">
-            Collaboration with {partner.name}
+            Collaboration with {partner?.name || 'Collaborator'}
           </h1>
         </div>
         
@@ -310,28 +330,28 @@ export default function Workspace() {
           <div className="p-6 sm:p-8 space-y-6">
             <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-6">Workspace Members (2)</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {[user, partner].map(member => (
+              {[user, partner].filter(Boolean).map(member => (
                 <div key={member.id} className="p-6 bg-[var(--color-base)] rounded-xl border border-[var(--color-border)] flex flex-col items-center text-center">
                   <div className="relative mb-4">
                     <div className="w-20 h-20 rounded-full border-4 border-[var(--color-card)] bg-[var(--color-card)] flex items-center justify-center overflow-hidden">
                       {member?.profile?.profilePicture ? (
-                        <img src={member.profile.profilePicture} alt={member.name} className="w-full h-full object-cover" />
+                        <img src={member.profile.profilePicture} alt={member.name || 'Member'} className="w-full h-full object-cover" />
                       ) : (
                         <UserCircle className="w-12 h-12 text-[var(--color-text-muted)]" />
                       )}
                     </div>
-                    {(member.id === partner.id ? isOnline : true) && (
+                    {(member.id === partner?.id ? isOnline : true) && (
                       <div className="absolute bottom-1 right-1 w-4 h-4 bg-[var(--color-success)] border-2 border-[var(--color-base)] rounded-full"></div>
                     )}
                   </div>
-                  <h3 className="text-lg font-bold text-[var(--color-text-main)]">{member.name} {member.id === user.id && '(You)'}</h3>
+                  <h3 className="text-lg font-bold text-[var(--color-text-main)]">{member.name} {member.id === user?.id && '(You)'}</h3>
                   <p className="text-sm text-[var(--color-text-muted)] mb-4">{member.profile?.targetRole || 'Developer'}</p>
                   
                   {member.userSkills && member.userSkills.length > 0 && (
                     <div className="flex flex-wrap justify-center gap-2 mt-auto">
-                      {member.userSkills.slice(0, 3).map(skill => (
-                        <span key={skill.skill.name} className="px-2 py-1 bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded text-xs">
-                          {skill.skill.name}
+                      {member.userSkills.slice(0, 3).map((skill, idx) => (
+                        <span key={skill.skillId || skill.skill?.name || idx} className="px-2 py-1 bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded text-xs">
+                          {skill.skill?.name || 'Skill'}
                         </span>
                       ))}
                     </div>
@@ -367,7 +387,9 @@ export default function Workspace() {
                       }`}>
                         <p className="whitespace-pre-wrap text-sm">{msg.content}</p>
                         <div className={`text-[10px] mt-1 text-right ${isMe ? 'text-[var(--color-primary-200)]' : 'text-[var(--color-text-muted)]'}`}>
-                          {new Date(msg.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {msg.createdAt
+                            ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                            : 'Just now'}
                         </div>
                       </div>
                     </div>

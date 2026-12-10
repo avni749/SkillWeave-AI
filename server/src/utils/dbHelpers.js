@@ -148,3 +148,33 @@ export const loadUserDomainsMap = async (userIds) => {
 
   return map;
 };
+
+/**
+ * Extracts the first human-readable validation message from a ZodError across Zod v3/v4.
+ */
+export const getZodErrorMessage = (error, fallback = 'Validation error') => {
+  return (error?.issues || error?.errors)?.[0]?.message || fallback;
+};
+
+/**
+ * Atomically retrieves or inserts a named lookup entity (Topic, Domain, Skill),
+ * retrying a lookup on MongoDB E11000 duplicate-key races under concurrent writes.
+ */
+export const upsertNamedEntity = async (Model, rawName) => {
+  const name = String(rawName).trim();
+  if (!name) return null;
+
+  try {
+    return await Model.findOneAndUpdate(
+      { name },
+      { $setOnInsert: { name } },
+      { upsert: true, returnDocument: 'after', runValidators: true }
+    ).lean();
+  } catch (error) {
+    if (error?.code === 11000) {
+      const existing = await Model.findOne({ name }).lean();
+      if (existing) return existing;
+    }
+    throw error;
+  }
+};

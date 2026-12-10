@@ -10,19 +10,19 @@ export const generateMatchExplanation = async (currentUser, recommendedUser) => 
     
     // Create summarized profiles for AI
     const userA = {
-      skills: currentUser.userSkills?.map(us => us.skill.name) || [],
+      skills: (currentUser.userSkills || []).map(us => us.skill?.name).filter(Boolean),
       goals: currentUser.collaborationPreference?.collaborationGoals || [],
       interests: currentUser.collaborationPreference?.projectInterests || [],
-      topics: currentUser.userTopics?.map(ut => ut.topic.name) || [],
-      domains: currentUser.userDomains?.map(ud => ud.domain.name) || []
+      topics: (currentUser.userTopics || []).map(ut => ut.topic?.name).filter(Boolean),
+      domains: (currentUser.userDomains || []).map(ud => ud.domain?.name).filter(Boolean)
     };
 
     const userB = {
-      skills: recommendedUser.userSkills?.map(us => us.skill.name) || [],
+      skills: (recommendedUser.userSkills || []).map(us => us.skill?.name).filter(Boolean),
       goals: recommendedUser.collaborationPreference?.collaborationGoals || [],
       interests: recommendedUser.collaborationPreference?.projectInterests || [],
-      topics: recommendedUser.userTopics?.map(ut => ut.topic.name) || [],
-      domains: recommendedUser.userDomains?.map(ud => ud.domain.name) || []
+      topics: (recommendedUser.userTopics || []).map(ut => ut.topic?.name).filter(Boolean),
+      domains: (recommendedUser.userDomains || []).map(ud => ud.domain?.name).filter(Boolean)
     };
 
     const prompt = `
@@ -51,6 +51,7 @@ export const generateMatchExplanation = async (currentUser, recommendedUser) => 
       contents: prompt,
       config: {
         temperature: 0.5,
+        abortSignal: AbortSignal.timeout(15000),
       }
     });
 

@@ -19,59 +19,20 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { notFoundHandler } from './middlewares/notFoundHandler.js';
 import { setupSwagger } from './config/swagger.js';
+import { corsOptions } from './config/cors.js';
 import rateLimit from 'express-rate-limit';
 
 const app = express();
+app.set('trust proxy', 1);
 
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
+  max: process.env.NODE_ENV === 'production' ? 500 : 2000, // Avoid locking out normal SPA navigation
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { success: false, message: 'Too many requests from this IP, please try again after 15 minutes' }
 });
-
-// Middleware
-const normalizeOrigin = (origin) => {
-  if (typeof origin !== 'string') return '';
-  return origin.trim().replace(/\/+$/, '');
-};
-
-const getAllowedOrigins = () => {
-  const envOrigins = (process.env.CLIENT_URL || '')
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean);
-
-  return new Set(
-    [
-      'http://localhost:5173',
-      'http://localhost:5174',
-      'https://skillweave-ai-five.vercel.app',
-      ...envOrigins,
-    ].map(normalizeOrigin)
-  );
-};
-
-const corsOptions = {
-  origin: (origin, callback) => {
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    const normalizedOrigin = normalizeOrigin(origin);
-    if (getAllowedOrigins().has(normalizedOrigin)) {
-      return callback(null, true);
-    }
-
-    const corsError = new Error('Not allowed by CORS');
-    corsError.statusCode = 403;
-    return callback(corsError);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  optionsSuccessStatus: 204,
-};
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));

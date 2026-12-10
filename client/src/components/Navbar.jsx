@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Code2, Sun, Moon, Menu, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -7,14 +7,19 @@ const Navbar = () => {
   const { user, loading } = useAuth();
   const location = useLocation();
   const isLanding = location.pathname === '/';
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState(null);
+  const mobileOpen = openMenuPath === location.pathname;
+  const setMobileOpen = (valueOrUpdater) => {
+    setOpenMenuPath((prev) => {
+      const currentlyOpen = prev === location.pathname;
+      const nextOpen =
+        typeof valueOrUpdater === 'function' ? valueOrUpdater(currentlyOpen) : valueOrUpdater;
+      return nextOpen ? location.pathname : null;
+    });
+  };
   const [darkMode, setDarkMode] = useState(() =>
     document.documentElement.classList.contains('dark')
   );
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
 
   const toggleTheme = () => {
     const nextDark = !darkMode;

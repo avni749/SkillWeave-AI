@@ -5,6 +5,7 @@ import Profile from '../models/Profile.js';
 import RefreshToken from '../models/RefreshToken.js';
 import { generateAccessToken, generateRefreshToken } from '../utils/generateToken.js';
 import { registerSchema, loginSchema } from '../validators/authValidator.js';
+import { formatDoc, getZodErrorMessage, loadUserSkillsMap } from '../utils/dbHelpers.js';
 
 const setRefreshTokenCookie = (res, token) => {
   res.cookie('refreshToken', token, {
@@ -42,7 +43,7 @@ export const registerUser = async (req, res) => {
   } catch (error) {
     console.error('Registration Error:', error);
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'User already exists' });
@@ -95,7 +96,7 @@ export const loginUser = async (req, res) => {
   } catch (error) {
     console.error('Login Error:', error);
     if (error.name === 'ZodError') {
-      return res.status(400).json({ success: false, message: error.errors[0].message });
+      return res.status(400).json({ success: false, message: getZodErrorMessage(error) });
     }
     res.status(500).json({ success: false, message: 'Server error' });
   }
@@ -112,8 +113,26 @@ export const refreshTokenHandler = async (req, res) => {
 
     const storedToken = await RefreshToken.findOne({ token: refreshToken });
 
-    if (!storedToken || storedToken.revoked || storedToken.expiresAt < new Date()) {
+    if (!storedToken) {
       return res.status(401).json({ success: false, message: 'Token is invalid or revoked' });
+    }
+
+    if (storedToken.revoked) {
+      // Reuse detection: revoke all active refresh tokens for this user
+      await RefreshToken.updateMany(
+        { userId: storedToken.userId, revoked: false },
+        { $set: { revoked: true } }
+      );
+      return res.status(401).json({ success: false, message: 'Token is invalid or revoked' });
+    }
+
+    if (storedToken.expiresAt < new Date()) {
+      return res.status(401).json({ success: false, message: 'Token is invalid or revoked' });
+    }
+
+    const userExists = await User.exists({ _id: decoded.id });
+    if (!userExists) {
+      return res.status(401).json({ success: false, message: 'User not found' });
     }
 
     const accessToken = generateAccessToken(decoded.id);
@@ -165,8 +184,27 @@ export const logoutUser = async (req, res) => {
 };
 
 export const getMe = async (req, res) => {
-  res.status(200).json({
-    success: true,
-    user: req.user,
-  });
+  try {
+    const userId = req.user.id;
+    const [profileDoc, userSkillsMap] = await Promise.all([
+      Profile.findOne({ userId })
+        .select('profilePicture bio location education experience targetRole githubUsername linkedinUrl portfolioUrl')
+        .lean(),
+      loadUserSkillsMap([userId]),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      user: {
+        ...req.user,
+        profile: profileDoc ? formatDoc(profileDoc) : null,
+        userSkills: userSkillsMap.get(userId) || [],
+      },
+    });
+  } catch {
+    res.status(200).json({
+      success: true,
+      user: req.user,
+    });
+  }
 };

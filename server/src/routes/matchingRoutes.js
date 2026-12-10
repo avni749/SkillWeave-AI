@@ -43,6 +43,7 @@ router.route('/preferences')
   .put(updatePreferences);
 
 router.get('/recommendations', getRecommendations);
+router.get('/explanation/:matchedUserId', getMatchExplanation);
 
 router.post('/requests/:receiverId', sendRequest);
 router.put('/requests/:requestId/accept', acceptRequest);

@@ -1,10 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../services/api';
-import { useAuth } from '../../hooks/useAuth';
 import { GitBranch, GitCommit, GitPullRequest, CircleDot, Users, Star, GitFork, RefreshCw, Unplug, ExternalLink, Activity, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-export default function GitHubTab({ workspaceId, partner }) {
+export default function GitHubTab({ workspaceId }) {
   const [repo, setRepo] = useState(null);
   const [activity, setActivity] = useState(null);
   const [actions, setActions] = useState(null);
@@ -14,8 +13,6 @@ export default function GitHubTab({ workspaceId, partner }) {
   
   const [formData, setFormData] = useState({ owner: '', repoName: '' });
 
-  const { user } = useAuth();
-
   const getStatusIcon = (status, conclusion) => {
     if (status === 'in_progress' || status === 'queued') return <Clock className="w-4 h-4 text-yellow-500" />;
     if (conclusion === 'success') return <CheckCircle2 className="w-4 h-4 text-green-500" />;
@@ -24,28 +21,7 @@ export default function GitHubTab({ workspaceId, partner }) {
     return <CircleDot className="w-4 h-4 text-[var(--color-text-muted)]" />;
   };
 
-  useEffect(() => {
-    fetchConnectedRepo();
-  }, [workspaceId]);
-
-  const fetchConnectedRepo = async () => {
-    try {
-      const res = await api.get(`/matching/workspace/${workspaceId}/github`);
-      if (res.data.success && res.data.data) {
-        setRepo(res.data.data);
-        fetchActivity();
-      } else {
-        setLoading(false);
-      }
-    } catch (error) {
-      if (error.response?.status !== 404) {
-        toast.error('Failed to check repository connection');
-      }
-      setLoading(false);
-    }
-  };
-
-  const fetchActivity = async () => {
+  const fetchActivity = useCallback(async () => {
     setRefreshing(true);
     try {
       const [actRes, actionsRes] = await Promise.all([
@@ -67,7 +43,31 @@ export default function GitHubTab({ workspaceId, partner }) {
       setRefreshing(false);
       setLoading(false);
     }
-  };
+  }, [workspaceId]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.get(`/matching/workspace/${workspaceId}/github`);
+        if (!active) return;
+        if (res.data.success && res.data.data) {
+          setRepo(res.data.data);
+          await fetchActivity();
+        } else {
+          setLoading(false);
+        }
+      } catch (error) {
+        if (active && error.response?.status !== 404) {
+          toast.error('Failed to check repository connection');
+        }
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [workspaceId, fetchActivity]);
 
   const handleConnect = async (e) => {
     e.preventDefault();
@@ -104,7 +104,7 @@ export default function GitHubTab({ workspaceId, partner }) {
         setFormData({ owner: '', repoName: '' });
         toast.success('Repository disconnected');
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to disconnect repository');
     }
   };

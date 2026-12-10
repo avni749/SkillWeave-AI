@@ -76,6 +76,26 @@ describe('Mongoose Models Schema Validation', () => {
     const validRoomTask = new models.Task({ roomId: 'r1', title: 'Task 2', creatorId: 'u1' });
     await expect(validRoomTask.validate()).resolves.toBeUndefined();
 
+    for (const validStatus of ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']) {
+      const validIssue = new models.Issue({
+        workspaceId: 'w1',
+        title: 'Bug',
+        description: 'Desc',
+        status: validStatus,
+        creatorId: 'u1',
+      });
+      await expect(validIssue.validate()).resolves.toBeUndefined();
+    }
+
+    const invalidIssueStatus = new models.Issue({
+      workspaceId: 'w1',
+      title: 'Bug',
+      description: 'Desc',
+      status: 'INVALID_STATUS',
+      creatorId: 'u1',
+    });
+    await expect(invalidIssueStatus.validate()).rejects.toThrow();
+
     const invalidIssue = new models.Issue({
       workspaceId: 'w1',
       title: 'Bug',
@@ -84,6 +104,13 @@ describe('Mongoose Models Schema Validation', () => {
       creatorId: 'u1',
     });
     await expect(invalidIssue.validate()).rejects.toThrow();
+
+    const reqForward = new models.CollaborationRequest({ senderId: 'u-b', receiverId: 'u-a' });
+    const reqReverse = new models.CollaborationRequest({ senderId: 'u-a', receiverId: 'u-b' });
+    await expect(reqForward.validate()).resolves.toBeUndefined();
+    await expect(reqReverse.validate()).resolves.toBeUndefined();
+    expect(reqForward.pairKey).toBe('u-a:u-b');
+    expect(reqReverse.pairKey).toBe('u-a:u-b');
 
     const invalidReq = new models.CollaborationRequest({
       senderId: 'u1',
@@ -117,7 +144,13 @@ describe('Mongoose Models Schema Validation', () => {
     expect(hasIndex(models.Like, { postId: 1, authorId: 1 }, true)).toBe(true);
     expect(hasIndex(models.Follow, { followerId: 1, followingId: 1 }, true)).toBe(true);
     expect(hasIndex(models.CollaborationRequest, { senderId: 1, receiverId: 1 }, true)).toBe(true);
+    expect(hasIndex(models.CollaborationRequest, { pairKey: 1 }, true)).toBe(true);
     expect(hasIndex(models.Conversation, { user1Id: 1, user2Id: 1 }, true)).toBe(true);
     expect(hasIndex(models.CollaborationRoomMember, { roomId: 1, userId: 1 }, true)).toBe(true);
+
+    const ttlIndex = models.RefreshToken.schema
+      .indexes()
+      .find(([fields, opts]) => fields.expiresAt === 1 && opts?.expireAfterSeconds === 0);
+    expect(ttlIndex).toBeDefined();
   });
 });

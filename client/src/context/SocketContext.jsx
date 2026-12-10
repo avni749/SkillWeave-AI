@@ -14,22 +14,24 @@ export const SocketProvider = ({ children }) => {
 
   useEffect(() => {
     if (!user?.id) {
-      setSocket(null);
-      setIsConnected(false);
-      setOnlineUsers(new Set());
       return;
     }
 
+    let cancelled = false;
     const newSocket = io(import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000', {
       auth: (cb) => {
         cb({ token: localStorage.getItem('accessToken') });
       },
     });
 
-    setSocket(newSocket);
-    setIsConnected(newSocket.connected);
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        setSocket(newSocket);
+      }
+    });
 
     newSocket.on('connect', () => {
+      setSocket(newSocket);
       setIsConnected(true);
     });
 
@@ -65,8 +67,11 @@ export const SocketProvider = ({ children }) => {
     });
 
     return () => {
+      cancelled = true;
       newSocket.close();
+      setSocket(null);
       setIsConnected(false);
+      setOnlineUsers(new Set());
     };
   }, [user?.id]);
 

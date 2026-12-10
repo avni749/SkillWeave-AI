@@ -16,7 +16,7 @@ import CommentSection from './CommentSection';
 
 const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
   const { user } = useAuth();
-  const [liked, setLiked] = useState(false);
+  const [liked, setLiked] = useState(Boolean(post.isLiked));
   const [likesCount, setLikesCount] = useState(post._count?.likes || 0);
   const [showComments, setShowComments] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -27,14 +27,17 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
   const isOwner = user?.id === post.authorId;
 
   useEffect(() => {
+    if (!user || typeof post.isLiked === 'boolean') return;
     const checkLikeStatus = async () => {
       try {
         const { data } = await api.get(`/posts/${post.id}`);
-        setLiked(data.isLiked);
-      } catch (err) {}
+        setLiked(Boolean(data.isLiked));
+      } catch {
+        // Keep current liked state on transient read failure
+      }
     };
-    if (user) checkLikeStatus();
-  }, [post.id, user]);
+    checkLikeStatus();
+  }, [post.id, post.isLiked, user]);
 
   const handleLike = async () => {
     try {
@@ -47,7 +50,7 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
         setLikesCount((prev) => prev + 1);
         await api.post(`/posts/${post.id}/like`);
       }
-    } catch (err) {
+    } catch {
       setLiked(!liked);
       setLikesCount((prev) => (liked ? prev + 1 : prev - 1));
     }
@@ -69,7 +72,7 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
     try {
       const { data } = await api.put(`/posts/${post.id}`, { content: editContent });
       setIsEditing(false);
-      if (onPostUpdated) onPostUpdated(data);
+      if (onPostUpdated) onPostUpdated(data.post || data);
     } catch (err) {
       console.error('Failed to update', err);
     } finally {
