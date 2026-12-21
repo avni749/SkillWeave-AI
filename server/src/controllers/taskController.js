@@ -1,6 +1,6 @@
-import CollaborationRequest from '../models/CollaborationRequest.js';
 import Task from '../models/Task.js';
 import { createNotification } from '../services/notificationService.js';
+import { resolveWorkspaceAccess } from '../utils/workspaceAuth.js';
 import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 
 const hydrateWorkspaceTasks = async (taskDocs) => {
@@ -27,12 +27,9 @@ export const getWorkspaceTasks = async (req, res) => {
   try {
     const { workspaceId } = req.params;
 
-    const workspace = await CollaborationRequest.findById(workspaceId).lean();
-
-    if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
-    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const access = await resolveWorkspaceAccess(workspaceId, req.user.id);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
 
     const taskDocs = await Task.find({ workspaceId }).sort({ createdAt: -1 }).lean();
@@ -54,16 +51,13 @@ export const createTask = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Title is required' });
     }
 
-    const workspace = await CollaborationRequest.findById(workspaceId).lean();
-
-    if (!workspace) return res.status(404).json({ success: false, message: 'Workspace not found' });
-    if (workspace.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Workspace not active' });
-    if (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const access = await resolveWorkspaceAccess(workspaceId, req.user.id);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
 
     if (assigneeId) {
-      if (assigneeId !== workspace.senderId && assigneeId !== workspace.receiverId) {
+      if (!access.memberIds.includes(assigneeId)) {
         return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
       }
     }
@@ -104,15 +98,16 @@ export const updateTask = async (req, res) => {
     const task = await Task.findById(taskId).lean();
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
-    const workspace = task.workspaceId
-      ? await CollaborationRequest.findById(task.workspaceId).lean()
-      : null;
+    const targetWorkspaceId = task.workspaceId || task.roomId;
+    const access = targetWorkspaceId
+      ? await resolveWorkspaceAccess(targetWorkspaceId, req.user.id)
+      : { errorStatus: 403, errorMessage: 'Not authorized' };
 
-    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
 
-    if (assigneeId && assigneeId !== workspace.senderId && assigneeId !== workspace.receiverId) {
+    if (assigneeId && !access.memberIds.includes(assigneeId)) {
       return res.status(400).json({ success: false, message: 'Assignee must be a workspace member' });
     }
 
@@ -144,12 +139,13 @@ export const deleteTask = async (req, res) => {
     const task = await Task.findById(taskId).lean();
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
-    const workspace = task.workspaceId
-      ? await CollaborationRequest.findById(task.workspaceId).lean()
-      : null;
+    const targetWorkspaceId = task.workspaceId || task.roomId;
+    const access = targetWorkspaceId
+      ? await resolveWorkspaceAccess(targetWorkspaceId, req.user.id)
+      : { errorStatus: 403, errorMessage: 'Not authorized' };
 
-    if (!workspace || (workspace.senderId !== req.user.id && workspace.receiverId !== req.user.id)) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
 
     await Task.deleteOne({ _id: taskId });

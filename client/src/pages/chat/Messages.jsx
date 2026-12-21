@@ -1,9 +1,53 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Send, Check, CheckCheck, UserCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import {
+  PaperPlaneTilt,
+  Check,
+  Checks,
+  UserCircle,
+  WarningCircle,
+  ArrowLeft,
+} from '@phosphor-icons/react';
 import { useSocket } from '../../context/SocketContext';
 import { useAuth } from '../../hooks/useAuth';
 import api from '../../services/api';
+
+const formatDateSeparator = (dateInput) => {
+  if (!dateInput) return '';
+  const date = new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((startOfToday - startOfTarget) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+  });
+};
+
+const getDayKey = (dateInput) => {
+  if (!dateInput) return '';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+const deduplicateConversations = (list) => {
+  const seen = new Set();
+  const result = [];
+  for (const conv of list) {
+    if (!conv?.id || seen.has(conv.id)) continue;
+    seen.add(conv.id);
+    result.push(conv);
+  }
+  return result;
+};
 
 const Messages = () => {
   const { user } = useAuth();
@@ -85,15 +129,16 @@ const Messages = () => {
             targetConv = convList.find((c) => c.id === res.data.conversationId);
           }
         }
-        setConversations(convList);
+        setConversations(deduplicateConversations(convList));
         if (targetConv) {
           selectConversation(targetConv);
         }
         setSearchParams({}, { replace: true });
       } else {
-        setConversations(convList);
-        if (convList.length > 0 && !activeConversation) {
-          selectConversation(convList[0]);
+        const deduped = deduplicateConversations(convList);
+        setConversations(deduped);
+        if (deduped.length > 0 && !activeConversation) {
+          selectConversation(deduped[0]);
         }
       }
     } catch (err) {
@@ -257,9 +302,9 @@ const Messages = () => {
   }, []);
 
   const handleSendMessage = (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const trimmed = newMessage.trim();
-    if (!trimmed || !activeConversation?.id || !socket) return;
+    if (!trimmed || !activeConversation?.id || !socket || !isConnected) return;
 
     socket.emit('send_message', {
       conversationId: activeConversation.id,
@@ -272,6 +317,13 @@ const Messages = () => {
       typingTimeoutRef.current = null;
     }
     setNewMessage('');
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage();
+    }
   };
 
   const handleTyping = (e) => {
@@ -311,7 +363,7 @@ const Messages = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto h-[calc(100vh-8rem)] flex">
+    <div className="h-[calc(100vh-8rem)] flex">
       <div className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] shadow-sm w-full h-full flex overflow-hidden">
         {/* Conversations Sidebar */}
         <div
@@ -343,7 +395,7 @@ const Messages = () => {
               </div>
             ) : error ? (
               <div className="p-6 text-center">
-                <AlertCircle className="w-10 h-10 text-[var(--color-error)] mx-auto mb-2" />
+                <WarningCircle size={40} className="text-[var(--color-error)] mx-auto mb-2" />
                 <p className="text-sm text-[var(--color-text-main)] font-medium">{error}</p>
                 <button
                   type="button"
@@ -355,7 +407,7 @@ const Messages = () => {
               </div>
             ) : conversations.length === 0 ? (
               <div className="p-8 text-center">
-                <UserCircle className="w-12 h-12 text-[var(--color-text-muted)] mx-auto mb-3" />
+                <UserCircle size={48} className="text-[var(--color-primary-500)] mx-auto mb-3" />
                 <p className="text-[var(--color-text-main)] font-medium">No messages yet</p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-1">
                   Connect with developers to start chatting.
@@ -426,14 +478,14 @@ const Messages = () => {
                     className="md:hidden p-1.5 -ml-1 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]"
                     aria-label="Back to conversations"
                   >
-                    <ArrowLeft className="w-5 h-5" />
+                    <ArrowLeft size={20} />
                   </button>
                   {renderAvatar(activeConversation.otherUser)}
                   <div className="min-w-0">
                     <h3 className="font-bold text-[var(--color-text-main)] truncate">
                       {activeConversation.otherUser?.name || 'Unknown User'}
                     </h3>
-                    <p className="text-[10px] text-[var(--color-text-muted)] font-bold uppercase tracking-wider">
+                    <p className="text-xs text-[var(--color-text-muted)] font-medium">
                       {activeConversation.otherUser?.id &&
                       onlineUsers.has(activeConversation.otherUser.id)
                         ? 'Online'
@@ -459,7 +511,7 @@ const Messages = () => {
                   </div>
                 ) : messagesError ? (
                   <div className="h-full flex flex-col items-center justify-center text-center">
-                    <AlertCircle className="w-10 h-10 text-[var(--color-error)] mb-2" />
+                    <WarningCircle size={40} className="text-[var(--color-error)] mb-2" />
                     <p className="text-sm text-[var(--color-text-main)] font-medium">
                       {messagesError}
                     </p>
@@ -481,38 +533,49 @@ const Messages = () => {
                 ) : (
                   messages.map((msg, idx) => {
                     const isMine = msg.senderId === user?.id;
+                    const currentDayKey = getDayKey(msg.createdAt);
+                    const prevDayKey = idx > 0 ? getDayKey(messages[idx - 1]?.createdAt) : '';
+                    const showDateSeparator = Boolean(currentDayKey) && currentDayKey !== prevDayKey;
                     return (
-                      <div
-                        key={msg.id || idx}
-                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[70%] flex flex-col ${
-                            isMine ? 'items-end' : 'items-start'
-                          }`}
-                        >
+                      <div key={msg.id || idx} className="space-y-4">
+                        {showDateSeparator && (
+                          <div className="flex items-center gap-3 my-2">
+                            <div className="flex-1 h-px bg-[var(--color-border)]" />
+                            <span className="text-[11px] font-medium text-[var(--color-text-muted)] px-2.5 py-0.5 rounded-full bg-[var(--color-card)] border border-[var(--color-border)]">
+                              {formatDateSeparator(msg.createdAt)}
+                            </span>
+                            <div className="flex-1 h-px bg-[var(--color-border)]" />
+                          </div>
+                        )}
+                        <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                           <div
-                            className={`px-4 py-2.5 text-sm break-words ${
-                              isMine
-                                ? 'bg-[var(--color-primary-600)] text-white rounded-2xl rounded-tr-sm'
-                                : 'bg-[var(--color-sidebar)] border border-[var(--color-border)] text-[var(--color-text-main)] rounded-2xl rounded-tl-sm shadow-sm'
+                            className={`max-w-[70%] flex flex-col ${
+                              isMine ? 'items-end' : 'items-start'
                             }`}
                           >
-                            {msg.content}
-                          </div>
-                          <div className="flex items-center gap-1 mt-1 text-[10px] text-[var(--color-text-muted)] px-1">
-                            <span>
-                              {new Date(msg.createdAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                            {isMine &&
-                              (msg.isRead ? (
-                                <CheckCheck className="w-3 h-3 text-[var(--color-primary-500)]" />
-                              ) : (
-                                <Check className="w-3 h-3" />
-                              ))}
+                            <div
+                              className={`px-4 py-2.5 text-sm break-words whitespace-pre-wrap ${
+                                isMine
+                                  ? 'bg-[var(--color-primary-600)] text-white rounded-2xl rounded-tr-sm'
+                                  : 'bg-[var(--color-sidebar)] border border-[var(--color-border)] text-[var(--color-text-main)] rounded-2xl rounded-tl-sm'
+                              }`}
+                            >
+                              {msg.content}
+                            </div>
+                            <div className="flex items-center gap-1 mt-1 text-[10px] text-[var(--color-text-muted)] px-1">
+                              <span>
+                                {new Date(msg.createdAt).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                              {isMine &&
+                                (msg.isRead ? (
+                                  <Checks size={13} className="text-[var(--color-primary-500)]" />
+                                ) : (
+                                  <Check size={13} />
+                                ))}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -546,29 +609,31 @@ const Messages = () => {
 
               {/* Chat Input */}
               <div className="p-4 bg-[var(--color-card)] border-t border-[var(--color-border)]">
-                <form onSubmit={handleSendMessage} className="flex gap-2 relative">
-                  <input
-                    type="text"
-                    placeholder={isConnected ? 'Message...' : 'Connecting to chat server...'}
+                <form onSubmit={handleSendMessage} className="flex items-end gap-2 relative">
+                  <textarea
+                    rows={1}
+                    placeholder={isConnected ? 'Message... (Enter to send, Shift+Enter for new line)' : 'Connecting to chat server...'}
                     disabled={!isConnected}
-                    className="flex-1 bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg pl-4 pr-12 py-3 text-sm text-[var(--color-text-main)] placeholder-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary-500)] transition-colors disabled:opacity-60"
+                    className="flex-1 bg-[var(--color-base)] border border-[var(--color-border)] rounded-lg pl-4 pr-12 py-3 text-sm text-[var(--color-text-main)] placeholder-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-primary-500)] transition-colors disabled:opacity-60 resize-none max-h-32"
                     value={newMessage}
                     onChange={handleTyping}
+                    onKeyDown={handleKeyDown}
                   />
                   <button
                     type="submit"
+                    aria-label="Send message"
                     disabled={!newMessage.trim() || !isConnected}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 bg-[var(--color-primary-600)] text-white p-1.5 rounded-md hover:bg-[var(--color-primary-500)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    className="absolute right-2 bottom-2 bg-[var(--color-primary-600)] text-white p-1.5 rounded-md hover:bg-[var(--color-primary-500)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
-                    <Send className="w-4 h-4" />
+                    <PaperPlaneTilt size={16} />
                   </button>
                 </form>
               </div>
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-[var(--color-text-muted)]">
-              <div className="w-16 h-16 rounded-full bg-[var(--color-sidebar)] border border-[var(--color-border)] flex items-center justify-center mb-4">
-                <Send className="w-6 h-6 text-[var(--color-primary-500)] ml-1" />
+              <div className="w-16 h-16 rounded-full bg-[var(--color-accent-tint)] border border-[var(--color-accent)]/40 flex items-center justify-center mb-4">
+                <PaperPlaneTilt size={24} className="text-[var(--color-accent-hover)] ml-0.5" />
               </div>
               <p className="text-[var(--color-text-main)] font-medium">Your Messages</p>
               <p className="text-sm mt-1">Select a conversation to start chatting</p>

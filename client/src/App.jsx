@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Navbar from './components/Navbar';
 import Landing from './pages/Landing';
@@ -36,8 +36,8 @@ function App() {
         }}
       />
       <Routes>
-        {/* Public Routes with Navbar */}
-        <Route path="/" element={<><Navbar /><Landing /></>} />
+        {/* Public Routes */}
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<><Navbar /><Login /></>} />
         <Route path="/register" element={<><Navbar /><Register /></>} />
         <Route path="/forgot-password" element={<><Navbar /><ForgotPassword /></>} />
@@ -53,6 +53,7 @@ function App() {
         <Route path="/collaborators" element={<ProtectedRoute><Collaborators /></ProtectedRoute>} />
         
         <Route path="/collaborations" element={<ProtectedRoute><CollaborationsList /></ProtectedRoute>} />
+        <Route path="/project-requests" element={<Navigate to="/collaborations?tab=incoming" replace />} />
         <Route path="/collaborations/:id" element={<ProtectedRoute><Workspace /></ProtectedRoute>} />
 
         <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />

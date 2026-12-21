@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import api from '../services/api';
-import { Loader2, Save } from 'lucide-react';
+import { SpinnerGap, FloppyDisk } from '@phosphor-icons/react';
 
 const EditProfile = () => {
   const navigate = useNavigate();
@@ -125,6 +126,7 @@ const EditProfile = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError(null);
 
@@ -157,6 +159,7 @@ const EditProfile = () => {
 
       await api.put('/matching/preferences', prefPayload);
 
+      toast.success(isNew ? 'Profile created!' : 'Profile updated!');
       navigate('/profile');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save profile');
@@ -229,7 +232,7 @@ const EditProfile = () => {
               </div>
               <div className="flex flex-wrap gap-3">
                 <label className="relative cursor-pointer bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-4 py-2 rounded-lg font-medium transition-colors text-sm flex items-center gap-2">
-                  {uploadingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Upload Photo</span>}
+                  {uploadingImage ? <SpinnerGap size={16} className="animate-spin" /> : <span>Upload Photo</span>}
                   <input
                     type="file"
                     className="sr-only"
@@ -365,7 +368,7 @@ const EditProfile = () => {
             
             {/* Collaboration Preferences Section */}
             <div className="md:col-span-2 pt-4 mt-2 border-t border-[var(--color-border)]">
-              <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4">Collaboration Preferences</h3>
+              <h3 className="text-lg font-bold text-[var(--color-text-main)] mb-4 border-b-2 border-[var(--color-accent)] pb-1 inline-block">Collaboration Preferences</h3>
             </div>
 
             <div className="md:col-span-2">
@@ -410,7 +413,7 @@ const EditProfile = () => {
               disabled={saving}
               className="px-4 py-2 bg-[var(--color-primary-600)] text-white rounded-lg hover:bg-[var(--color-primary-500)] flex items-center gap-2 disabled:opacity-50"
             >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {saving ? <SpinnerGap size={16} className="animate-spin" /> : <FloppyDisk size={16} />}
               Save Profile
             </button>
           </div>

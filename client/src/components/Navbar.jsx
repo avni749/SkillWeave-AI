@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Code2, Sun, Moon, Menu, X } from 'lucide-react';
+import { Sun, Moon, Menu, X } from 'lucide-react';
+import Logo from './Logo';
 import { useAuth } from '../hooks/useAuth';
 
 const Navbar = () => {
   const { user, loading } = useAuth();
   const location = useLocation();
   const isLanding = location.pathname === '/';
+  const [activeHash, setActiveHash] = useState(() => location.hash || '#features');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() =>
     document.documentElement.classList.contains('dark')
@@ -15,6 +17,12 @@ const Navbar = () => {
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (isLanding && location.hash) {
+      setActiveHash(location.hash);
+    }
+  }, [isLanding, location.hash]);
 
   const toggleTheme = () => {
     const nextDark = !darkMode;
@@ -35,38 +43,52 @@ const Navbar = () => {
   ];
 
   return (
-    <nav className="bg-[var(--color-sidebar)]/90 backdrop-blur-md border-b border-[var(--color-border)] sticky top-0 z-50">
+    <nav className="bg-[var(--color-sidebar)] border-b border-[var(--color-border)] sticky top-0 z-50">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-12">
         <div className="relative flex justify-between items-center h-16">
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <span className="w-8 h-8 rounded-lg bg-[var(--color-primary-500)]/10 border border-[var(--color-primary-500)]/25 flex items-center justify-center">
-              <Code2 className="h-4.5 w-4.5 text-[var(--color-primary-500)] group-hover:text-[var(--color-primary-400)] transition-colors" />
-            </span>
-            <span className="font-display font-bold text-lg text-[var(--color-text-main)] tracking-tight">
-              SkillWeave <span className="text-[var(--color-primary-500)]">AI</span>
-            </span>
+          <Link to="/" className="flex items-center group">
+            <Logo size="md" />
           </Link>
 
           <div className="hidden md:flex items-center gap-7 md:absolute md:left-1/2 md:-translate-x-1/2">
-            {navLinks.map((item) =>
-              isLanding ? (
+            {navLinks.map((item) => {
+              const isActive = isLanding && activeHash === item.hash;
+              const linkClass = `relative py-1 text-sm font-medium transition-colors duration-200 ${
+                isActive
+                  ? 'text-[var(--color-text-main)]'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
+              }`;
+              const underline = (
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[var(--color-accent-500)] transition-all duration-200 ease-out origin-center ${
+                    isActive ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-0'
+                  }`}
+                />
+              );
+
+              return isLanding ? (
                 <a
                   key={item.hash}
                   href={item.hash}
-                  className="text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors"
+                  onClick={() => setActiveHash(item.hash)}
+                  className={linkClass}
                 >
                   {item.label}
+                  {underline}
                 </a>
               ) : (
                 <Link
                   key={item.hash}
                   to={`/${item.hash}`}
-                  className="text-sm font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-colors"
+                  onClick={() => setActiveHash(item.hash)}
+                  className={linkClass}
                 >
                   {item.label}
+                  {underline}
                 </Link>
-              )
-            )}
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -104,7 +126,7 @@ const Navbar = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="hidden sm:inline-flex bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white px-4 py-2 rounded-lg font-semibold text-sm transition-colors"
+                  className="hidden sm:inline-flex bg-[var(--color-accent-500)] hover:bg-[var(--color-accent-400)] text-white px-4 py-2 rounded-lg font-semibold text-sm transition-colors"
                 >
                   Sign up
                 </Link>
@@ -125,13 +147,23 @@ const Navbar = () => {
 
       {mobileOpen && (
         <div className="md:hidden border-t border-[var(--color-border)] bg-[var(--color-sidebar)] px-4 py-4 space-y-2">
-          {navLinks.map((item) =>
-            isLanding ? (
+          {navLinks.map((item) => {
+            const isActive = isLanding && activeHash === item.hash;
+            const mobileLinkClass = `block px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-200 ${
+              isActive
+                ? 'text-[var(--color-text-main)] border-l-2 border-[var(--color-accent-500)] bg-[var(--color-card-hover)]/60'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)]'
+            }`;
+
+            return isLanding ? (
               <a
                 key={item.hash}
                 href={item.hash}
-                onClick={() => setMobileOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)]"
+                onClick={() => {
+                  setActiveHash(item.hash);
+                  setMobileOpen(false);
+                }}
+                className={mobileLinkClass}
               >
                 {item.label}
               </a>
@@ -139,13 +171,16 @@ const Navbar = () => {
               <Link
                 key={item.hash}
                 to={`/${item.hash}`}
-                onClick={() => setMobileOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)]"
+                onClick={() => {
+                  setActiveHash(item.hash);
+                  setMobileOpen(false);
+                }}
+                className={mobileLinkClass}
               >
                 {item.label}
               </Link>
-            )
-          )}
+            );
+          })}
           <div className="pt-2 border-t border-[var(--color-border)] flex gap-2">
             {loading ? (
               <span
@@ -172,7 +207,7 @@ const Navbar = () => {
                 <Link
                   to="/register"
                   onClick={() => setMobileOpen(false)}
-                  className="flex-1 text-center py-2 rounded-lg bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white text-sm font-semibold transition-colors"
+                  className="flex-1 text-center py-2 rounded-lg bg-[var(--color-accent-500)] hover:bg-[var(--color-accent-400)] text-white text-sm font-semibold transition-colors"
                 >
                   Sign up
                 </Link>

@@ -7,10 +7,17 @@ import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
 export const createPost = async (req, res) => {
   try {
     const { content, imageUrl } = postSchema.parse(req.body);
+    const postType = req.body.postType === 'project' ? 'project' : 'general';
+    const projectTitle =
+      postType === 'project' && typeof req.body.projectTitle === 'string'
+        ? req.body.projectTitle.trim().slice(0, 120) || null
+        : null;
     const post = await Post.create({
       content,
       imageUrl: imageUrl || null,
       authorId: req.user.id,
+      postType,
+      projectTitle,
     });
     res.status(201).json({ success: true, post: formatDoc(post) });
   } catch (error) {

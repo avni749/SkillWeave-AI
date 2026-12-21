@@ -1,30 +1,42 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Heart,
-  MessageSquare,
+  ChatsCircle,
   Trash,
-  Edit,
-  MoreHorizontal,
+  PencilSimple,
+  DotsThree,
   Check,
-  Loader2,
+  SpinnerGap,
   GitCommit,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import CommentSection from './CommentSection';
+import CollaborateRequestModal from './CollaborateRequestModal';
 
 const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
   const { user } = useAuth();
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(post._count?.likes || 0);
   const [showComments, setShowComments] = useState(false);
+  const [showCollabModal, setShowCollabModal] = useState(false);
+  const [collabStatus, setCollabStatus] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(post.content);
   const [loading, setLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+  const contentRef = useRef(null);
 
   const isOwner = user?.id === post.authorId;
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || isEditing || expanded) return;
+    setIsTruncated(el.scrollHeight > el.clientHeight + 2);
+  }, [post.content, isEditing, expanded]);
 
   useEffect(() => {
     const checkLikeStatus = async () => {
@@ -95,7 +107,7 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
   );
 
   return (
-    <article className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] overflow-hidden">
+    <article className="bg-[var(--color-card)] rounded-xl border border-[var(--color-border)] hover:border-[var(--color-border-strong)] transition-colors overflow-hidden">
       <div className="p-5 sm:p-6">
         <div className="flex justify-between items-start mb-4">
           <Link to={`/profile/${post.authorId}`} className="flex items-center gap-3 group">
@@ -125,10 +137,10 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
                 aria-label="Post options"
                 className="p-2 text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] rounded-lg hover:bg-[var(--color-card-hover)] transition-colors"
               >
-                <MoreHorizontal className="w-5 h-5" />
+                <DotsThree size={20} weight="bold" />
               </button>
               {menuOpen && (
-                <div className="absolute right-0 mt-1 w-36 bg-[var(--color-card)] border border-[var(--color-border)] rounded-lg shadow-lg overflow-hidden z-10">
+                <div className="absolute right-0 mt-1 w-36 bg-[var(--color-card)] border border-[var(--color-border-strong)] rounded-lg shadow-lg overflow-hidden z-10">
                   <button
                     type="button"
                     onClick={() => {
@@ -137,14 +149,14 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
                     }}
                     className="w-full text-left px-4 py-2 text-sm text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)] flex items-center gap-2"
                   >
-                    <Edit className="w-4 h-4" /> Edit
+                    <PencilSimple size={15} weight="regular" /> Edit
                   </button>
                   <button
                     type="button"
                     onClick={handleDelete}
                     className="w-full text-left px-4 py-2 text-sm text-[var(--color-error)] hover:bg-[var(--color-error-bg)] flex items-center gap-2"
                   >
-                    <Trash className="w-4 h-4" /> Delete
+                    <Trash size={15} weight="regular" /> Delete
                   </button>
                 </div>
               )}
@@ -152,10 +164,21 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
           )}
         </div>
 
+        {post.postType === 'project' && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--color-border)]">
+            <span className="text-sm sm:text-base font-semibold text-[var(--color-text-main)]">
+              {post.projectTitle?.trim() || 'Untitled Project'}
+            </span>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--color-success-bg)] text-[var(--color-success)]">
+              {post.projectStatus === 'completed' ? 'Completed' : 'Open Project'}
+            </span>
+          </div>
+        )}
+
         {isEditing ? (
           <div className="mt-4 mb-2 space-y-3">
             <textarea
-              className="w-full bg-[var(--color-base)] text-[var(--color-text-main)] border border-[var(--color-border)] rounded-lg p-3 text-sm focus:border-[var(--color-primary-500)] focus:outline-none min-h-[100px]"
+              className="w-full bg-[var(--color-input-bg)] text-[var(--color-text-main)] border border-[var(--color-border-strong)] rounded-lg p-3 text-sm focus:border-[var(--color-primary-500)] focus:outline-none min-h-[100px]"
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
             />
@@ -177,29 +200,45 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
                 disabled={loading}
                 className="px-4 py-1.5 text-xs font-semibold bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white rounded-md flex items-center gap-1.5"
               >
-                {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                {loading ? <SpinnerGap size={12} className="animate-spin" /> : <Check size={12} weight="regular" />}
                 Save
               </button>
             </div>
           </div>
         ) : (
-          <div className="text-sm sm:text-[15px] text-[var(--color-text-main)] whitespace-pre-wrap leading-relaxed mt-2">
-            {post.content}
+          <div className="mt-2">
+            <p
+              ref={contentRef}
+              className={`text-sm sm:text-[15px] text-[var(--color-text-secondary)] whitespace-pre-wrap leading-relaxed ${
+                expanded ? '' : 'line-clamp-3'
+              }`}
+            >
+              {post.content}
+            </p>
+            {(isTruncated || expanded) && (
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="mt-1.5 text-xs font-semibold text-[var(--color-primary-500)] hover:text-[var(--color-primary-400)] transition-colors"
+              >
+                {expanded ? 'Show less' : 'Read more'}
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      <div className="bg-[var(--color-base)]/60 px-5 py-3 border-t border-[var(--color-border)] flex items-center gap-6">
+      <div className="bg-[var(--color-base)]/40 px-5 py-3 border-t border-[var(--color-border)] flex items-center gap-6">
         <button
           type="button"
           onClick={handleLike}
           className={`flex items-center gap-1.5 text-sm font-medium transition-colors ${
             liked
-              ? 'text-pink-500'
-              : 'text-[var(--color-text-muted)] hover:text-pink-500'
+              ? 'text-[var(--color-accent)]'
+              : 'text-[var(--color-text-muted)] hover:text-[var(--color-accent)]'
           }`}
         >
-          <Heart className={`w-4 h-4 ${liked ? 'fill-pink-500' : ''}`} />
+          <Heart size={16} weight={liked ? 'fill' : 'regular'} />
           <span className="font-mono text-xs">{likesCount}</span>
         </button>
 
@@ -212,13 +251,38 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
               : 'text-[var(--color-text-muted)] hover:text-[var(--color-primary-500)]'
           }`}
         >
-          <MessageSquare className="w-4 h-4" />
+          <ChatsCircle size={16} weight={showComments ? 'fill' : 'regular'} />
           <span className="font-mono text-xs">{post._count?.comments || 0}</span>
         </button>
 
+        {post.postType === 'project' && !isOwner && post.projectStatus !== 'completed' && (
+          <button
+            type="button"
+            disabled={collabStatus === 'pending' || collabStatus === 'accepted'}
+            onClick={() => setShowCollabModal(true)}
+            className={`px-3 py-1 rounded-md text-xs font-semibold border transition-colors ${
+              collabStatus === 'pending' || collabStatus === 'accepted'
+                ? 'border-[var(--color-border)] text-[var(--color-text-muted)] cursor-not-allowed'
+                : collabStatus === 'rejected'
+                ? 'border-[var(--color-accent)] text-[var(--color-accent-hover)] hover:bg-[var(--color-accent-tint)]'
+                : 'border-[var(--color-primary-500)] text-[var(--color-primary-500)] hover:bg-[var(--color-primary-500)]/10'
+            }`}
+          >
+            {collabStatus === 'pending'
+              ? 'Request Pending'
+              : collabStatus === 'accepted'
+              ? 'Collaborating'
+              : collabStatus === 'rejected'
+              ? 'Rejected'
+              : 'Collaborate'}
+          </button>
+        )}
+
         <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-light)] ml-auto">
-          <GitCommit className="w-4 h-4" />
-          <span className="hidden sm:inline font-mono">Update</span>
+          <GitCommit size={16} weight="regular" />
+          <span className="hidden sm:inline font-mono">
+            {post.postType === 'project' ? (post.projectStatus === 'completed' ? 'Completed' : 'Project') : 'Update'}
+          </span>
         </span>
       </div>
 
@@ -227,6 +291,13 @@ const PostItem = ({ post, onPostDeleted, onPostUpdated }) => {
           <CommentSection postId={post.id} />
         </div>
       )}
+
+      <CollaborateRequestModal
+        post={post}
+        isOpen={showCollabModal}
+        onClose={() => setShowCollabModal(false)}
+        onSubmitted={() => setCollabStatus('pending')}
+      />
     </article>
   );
 };

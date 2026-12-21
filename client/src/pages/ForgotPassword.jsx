@@ -74,7 +74,7 @@ const ForgotPassword = () => {
               <div className="text-center pt-1">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-primary-500)] hover:text-[var(--color-primary-400)]"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-accent-400)] hover:text-[var(--color-accent-500)]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
                 </Link>

@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { FolderSync, Activity, ChevronRight, UserCircle, Send } from 'lucide-react';
+import {
+  FolderOpen,
+  Pulse,
+  CaretRight,
+  UserCircle,
+  PaperPlaneTilt,
+} from '@phosphor-icons/react';
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { useSocket } from '../../context/SocketContext';
@@ -13,6 +19,7 @@ export default function Workspace() {
   const { id } = useParams(); // CollaborationRequest ID
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   
   // Chat state
@@ -32,60 +39,125 @@ export default function Workspace() {
 
   useEffect(() => {
     if (activeTab === 'chat' && workspace) {
-      const partner = workspace.senderId === user.id ? workspace.receiver : workspace.sender;
-      initChat(partner.id);
+      if (workspace.isProjectRoom) {
+        initTeamChat(workspace.id || id);
+      } else {
+        const partner = workspace.senderId === user.id ? workspace.receiver : workspace.sender;
+        initChat(partner.id);
+      }
     }
   }, [activeTab, workspace]);
 
   useEffect(() => {
-    if (socket && conversationId) {
-      socket.emit('join_conversation', conversationId);
+    if (!socket || !conversationId) return;
 
-      const handleNewMessage = (msg) => {
-        if (msg.conversationId === conversationId) {
-          setMessages(prev => [...prev, msg]);
-          socket.emit('mark_read', conversationId);
+    if (workspace?.isProjectRoom) {
+      socket.emit('join_team_room', conversationId);
+
+      const handleTeamMessage = (msg) => {
+        if (msg.roomId === conversationId) {
+          setMessages((prev) => [...prev, msg]);
           scrollToBottom();
         }
       };
 
-      const handleTyping = ({ userId: typistId }) => {
-        setTypingUsers(prev => {
-          const newSet = new Set(prev);
-          newSet.add(typistId);
-          return newSet;
-        });
+      const handleTeamTyping = ({ roomId: rId, userId: typistId }) => {
+        if (rId === conversationId) {
+          setTypingUsers((prev) => {
+            const newSet = new Set(prev);
+            newSet.add(typistId);
+            return newSet;
+          });
+        }
       };
 
-      const handleStopTyping = ({ userId: typistId }) => {
-        setTypingUsers(prev => {
-          const newSet = new Set(prev);
-          newSet.delete(typistId);
-          return newSet;
-        });
+      const handleTeamStopTyping = ({ roomId: rId, userId: typistId }) => {
+        if (rId === conversationId) {
+          setTypingUsers((prev) => {
+            const newSet = new Set(prev);
+            newSet.delete(typistId);
+            return newSet;
+          });
+        }
       };
 
-      socket.on('receive_message', handleNewMessage);
-      socket.on('typing', handleTyping);
-      socket.on('stop_typing', handleStopTyping);
+      socket.on('receive_team_message', handleTeamMessage);
+      socket.on('team_typing', handleTeamTyping);
+      socket.on('team_stop_typing', handleTeamStopTyping);
 
       return () => {
-        socket.off('receive_message', handleNewMessage);
-        socket.off('typing', handleTyping);
-        socket.off('stop_typing', handleStopTyping);
-        socket.emit('leave_conversation', conversationId);
+        socket.off('receive_team_message', handleTeamMessage);
+        socket.off('team_typing', handleTeamTyping);
+        socket.off('team_stop_typing', handleTeamStopTyping);
+        socket.emit('leave_team_room', conversationId);
       };
     }
-  }, [socket, conversationId]);
+
+    socket.emit('join_conversation', conversationId);
+
+    const handleNewMessage = (msg) => {
+      if (msg.conversationId === conversationId) {
+        setMessages((prev) => [...prev, msg]);
+        socket.emit('mark_read', conversationId);
+        scrollToBottom();
+      }
+    };
+
+    const handleTyping = ({ userId: typistId }) => {
+      setTypingUsers((prev) => {
+        const newSet = new Set(prev);
+        newSet.add(typistId);
+        return newSet;
+      });
+    };
+
+    const handleStopTyping = ({ userId: typistId }) => {
+      setTypingUsers((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(typistId);
+        return newSet;
+      });
+    };
+
+    socket.on('receive_message', handleNewMessage);
+    socket.on('typing', handleTyping);
+    socket.on('stop_typing', handleStopTyping);
+
+    return () => {
+      socket.off('receive_message', handleNewMessage);
+      socket.off('typing', handleTyping);
+      socket.off('stop_typing', handleStopTyping);
+      socket.emit('leave_conversation', conversationId);
+    };
+  }, [socket, conversationId, workspace?.isProjectRoom]);
 
   const fetchWorkspace = async () => {
+    setLoading(true);
+    setError('');
     try {
       const { data } = await api.get(`/matching/workspace/${id}`);
       setWorkspace(data.data);
     } catch (err) {
-      console.error('Error fetching workspace:', err);
+      setError(err.response?.data?.message || 'Workspace not found or you do not have access.');
+      setWorkspace(null);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const initTeamChat = async (roomId) => {
+    try {
+      setConversationId(roomId);
+      const msgRes = await api.get(`/collaborations/${roomId}/messages`);
+      const loadedMessages = Array.isArray(msgRes.data?.data)
+        ? msgRes.data.data
+        : Array.isArray(msgRes.data)
+        ? msgRes.data
+        : [];
+      setMessages(loadedMessages);
+      scrollToBottom();
+    } catch (err) {
+      console.error('Error init team chat:', err);
     }
   };
 
@@ -131,17 +203,21 @@ export default function Workspace() {
     e.preventDefault();
     if (!newMessage.trim() || !conversationId) return;
 
-    const partner = getPartner();
-    const msgData = {
-      conversationId,
-      receiverId: partner.id, // backend doesn't need this but we can send it
-      content: newMessage.trim(),
-    };
-
     try {
+      const content = newMessage.trim();
       setNewMessage('');
-      socket.emit('stop_typing', conversationId);
-      socket.emit('send_message', msgData);
+      if (workspace?.isProjectRoom) {
+        socket.emit('team_stop_typing', conversationId);
+        socket.emit('send_team_message', { roomId: conversationId, content });
+      } else {
+        const partner = getPartner();
+        socket.emit('stop_typing', conversationId);
+        socket.emit('send_message', {
+          conversationId,
+          receiverId: partner.id,
+          content,
+        });
+      }
     } catch (err) {
       console.error('Send message error:', err);
     }
@@ -154,7 +230,7 @@ export default function Workspace() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 animate-pulse">
+      <div className="space-y-6 animate-pulse">
         <div className="h-20 bg-[var(--color-card)] rounded-xl border border-[var(--color-border)]"></div>
         <div className="h-[500px] bg-[var(--color-card)] rounded-xl border border-[var(--color-border)]"></div>
       </div>
@@ -163,29 +239,45 @@ export default function Workspace() {
 
   if (!workspace) {
     return (
-      <div className="text-center py-20">
-        <h3 className="text-2xl font-bold text-[var(--color-text-main)] mb-2">Workspace not found</h3>
-        <Link to="/collaborations" className="text-[var(--color-primary-500)] hover:underline">Return to Collaborations</Link>
+      <div className="bg-[var(--color-card)] rounded-2xl border border-[var(--color-border)] text-center py-16 px-6 max-w-xl mx-auto mt-8 space-y-4">
+        <h3 className="text-xl font-bold text-[var(--color-text-main)]">Workspace unavailable</h3>
+        <p className="text-sm text-[var(--color-text-muted)]">
+          {error || 'Workspace not found or you are not authorized to view it.'}
+        </p>
+        <Link
+          to="/collaborations"
+          className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-500)] text-white text-sm font-semibold transition-colors"
+        >
+          Return to Collaborations
+        </Link>
       </div>
     );
   }
 
   const partner = getPartner();
-  const isOnline = onlineUsers instanceof Set ? onlineUsers.has(partner.id) : onlineUsers?.includes?.(partner.id);
+  const isRoom = Boolean(workspace.isProjectRoom);
+  const workspaceTitle = isRoom
+    ? workspace.name || 'Project Workspace'
+    : partner?.name
+    ? `Collaboration with ${partner.name}`
+    : 'Collaboration Workspace';
+  const membersList = isRoom && Array.isArray(workspace.members) && workspace.members.length > 0
+    ? workspace.members
+    : [user, partner].filter(Boolean);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+    <div className="space-y-6">
       
       {/* Workspace Header */}
       <div className="bg-[var(--color-card)] p-6 rounded-2xl border border-[var(--color-border)] flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1 font-mono text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">
+          <div className="flex items-center gap-2 mb-1 text-xs font-medium text-[var(--color-text-muted)]">
             <Link to="/collaborations" className="hover:text-[var(--color-text-main)] transition-colors">Collaborations</Link>
-            <ChevronRight className="w-4 h-4" />
+            <CaretRight size={14} />
             <span className="text-[var(--color-primary-500)]">Workspace</span>
           </div>
           <h1 className="text-2xl font-bold text-[var(--color-text-main)] flex items-center gap-3 mt-1.5">
-            Collaboration with {partner.name}
+            {workspaceTitle}
           </h1>
         </div>
         
@@ -193,28 +285,26 @@ export default function Workspace() {
           <div className="flex items-center gap-2.5">
             <div className="text-right">
               <p className="text-sm font-bold text-[var(--color-text-main)]">Members</p>
-              <p className="text-xs text-[var(--color-text-muted)]">2 Active</p>
+              <p className="text-xs text-[var(--color-text-muted)]">{membersList.length} Active</p>
             </div>
             <div className="flex -space-x-2">
-              <div className="w-10 h-10 rounded-full border-2 border-[var(--color-card)] bg-[var(--color-primary-500)]/15 flex items-center justify-center text-sm font-bold text-[var(--color-primary-500)] overflow-hidden z-10">
-                {user?.profile?.profilePicture ? (
-                  <img src={user.profile.profilePicture} alt="You" className="w-full h-full object-cover" />
-                ) : (
-                  user?.name?.charAt(0) || 'U'
-                )}
-              </div>
-              <div className="w-10 h-10 rounded-full border-2 border-[var(--color-card)] bg-[var(--color-primary-500)]/15 flex items-center justify-center text-sm font-bold text-[var(--color-primary-500)] overflow-hidden z-0">
-                {partner?.profile?.profilePicture ? (
-                  <img src={partner.profile.profilePicture} alt={partner.name} className="w-full h-full object-cover" />
-                ) : (
-                  partner?.name?.charAt(0) || 'P'
-                )}
-              </div>
+              {membersList.slice(0, 4).map((member, idx) => (
+                <div
+                  key={member?.id || idx}
+                  className="w-10 h-10 rounded-full border-2 border-[var(--color-card)] bg-[var(--color-primary-500)]/15 flex items-center justify-center text-sm font-bold text-[var(--color-primary-500)] overflow-hidden"
+                >
+                  {member?.profile?.profilePicture ? (
+                    <img src={member.profile.profilePicture} alt={member?.name || 'Member'} className="w-full h-full object-cover" />
+                  ) : (
+                    member?.name?.charAt(0)?.toUpperCase() || 'M'
+                  )}
+                </div>
+              ))}
             </div>
           </div>
           <div className="h-10 w-px bg-[var(--color-border)] hidden md:block"></div>
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--color-success-bg)] text-[var(--color-success)] rounded-lg font-mono font-semibold text-xs">
-            <Activity className="w-4 h-4" />
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--color-success-bg)] text-[var(--color-success)] rounded-lg font-medium text-xs">
+            <Pulse size={14} />
             Active
           </div>
         </div>
@@ -228,7 +318,7 @@ export default function Workspace() {
             onClick={() => setActiveTab(tab)}
             className={`px-5 py-3 font-medium text-sm transition-colors border-b-2 whitespace-nowrap ${
               activeTab === tab 
-                ? 'border-[var(--color-primary-500)] text-[var(--color-primary-500)] font-semibold' 
+                ? 'border-[var(--color-accent)] text-[var(--color-text-main)] font-semibold' 
                 : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-main)]'
             }`}
           >
@@ -243,7 +333,11 @@ export default function Workspace() {
           <div className="p-6 sm:p-8 max-w-4xl space-y-8">
             <div>
               <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-2">Workspace Overview</h2>
-              <p className="text-[var(--color-text-muted)] text-sm sm:text-base">This is your shared workspace with {partner.name}. Manage tasks, track issues, and ship together.</p>
+              <p className="text-[var(--color-text-muted)] text-sm sm:text-base">
+                {isRoom
+                  ? `Shared project workspace for ${workspaceTitle}. Manage tasks, track issues, and build together.`
+                  : `This is your shared workspace with ${partner?.name || 'your collaborator'}. Manage tasks, track issues, and ship together.`}
+              </p>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -262,7 +356,7 @@ export default function Workspace() {
                   </div>
                   <div>
                     <p className="text-xs text-[var(--color-text-muted)] mb-1">Connection Type</p>
-                    <p className="text-sm text-[var(--color-text-main)] font-medium">1-to-1 Match</p>
+                    <p className="text-sm text-[var(--color-text-main)] font-medium">{isRoom ? 'Project Room' : '1-to-1 Match'}</p>
                   </div>
                 </div>
               </div>
@@ -272,17 +366,17 @@ export default function Workspace() {
                 <div className="flex items-center gap-4 mb-4">
                   <div className="w-12 h-12 rounded-full border border-[var(--color-border)] bg-[var(--color-card)] flex items-center justify-center overflow-hidden">
                     {partner?.profile?.profilePicture ? (
-                      <img src={partner.profile.profilePicture} alt={partner.name} className="w-full h-full object-cover" />
+                      <img src={partner.profile.profilePicture} alt={partner?.name || 'Collaborator'} className="w-full h-full object-cover" />
                     ) : (
-                      <UserCircle className="w-8 h-8 text-[var(--color-text-muted)]" />
+                      <UserCircle size={32} className="text-[var(--color-text-muted)]" />
                     )}
                   </div>
                   <div>
-                    <p className="font-bold text-[var(--color-text-main)]">{partner.name}</p>
-                    <p className="text-xs text-[var(--color-text-muted)]">{partner.profile?.targetRole || 'Developer'}</p>
+                    <p className="font-bold text-[var(--color-text-main)]">{partner?.name || 'Collaborator'}</p>
+                    <p className="text-xs text-[var(--color-text-muted)]">{partner?.profile?.targetRole || 'Developer'}</p>
                   </div>
                 </div>
-                <Link to={`/profile/${partner.id}`} className="block text-center w-full py-2 bg-[var(--color-card)] text-[var(--color-text-main)] rounded-lg border border-[var(--color-border)] hover:border-[var(--color-primary-500)] transition-colors text-sm font-medium">
+                <Link to={`/profile/${partner?.userId || partner?.id || partner?._id}`} className="block text-center w-full py-2 bg-[var(--color-card)] text-[var(--color-text-main)] rounded-lg border border-[var(--color-border)] hover:border-[var(--color-primary-500)] transition-colors text-sm font-medium">
                   View Full Profile
                 </Link>
               </div>
@@ -308,24 +402,32 @@ export default function Workspace() {
 
         {activeTab === 'members' && (
           <div className="p-6 sm:p-8 space-y-6">
-            <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-6">Workspace Members (2)</h2>
+            <h2 className="text-xl font-bold text-[var(--color-text-main)] mb-6">
+              Workspace Members ({membersList.length})
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {[user, partner].map(member => (
+              {membersList.map((member) => {
+                const isMemberOnline =
+                  member.id === user?.id ||
+                  (onlineUsers instanceof Set
+                    ? onlineUsers.has(member.id)
+                    : onlineUsers?.includes?.(member.id));
+                return (
                 <div key={member.id} className="p-6 bg-[var(--color-base)] rounded-xl border border-[var(--color-border)] flex flex-col items-center text-center">
                   <div className="relative mb-4">
                     <div className="w-20 h-20 rounded-full border-4 border-[var(--color-card)] bg-[var(--color-card)] flex items-center justify-center overflow-hidden">
                       {member?.profile?.profilePicture ? (
-                        <img src={member.profile.profilePicture} alt={member.name} className="w-full h-full object-cover" />
+                        <img src={member.profile.profilePicture} alt={member?.name || 'Member'} className="w-full h-full object-cover" />
                       ) : (
-                        <UserCircle className="w-12 h-12 text-[var(--color-text-muted)]" />
+                        <UserCircle size={48} className="text-[var(--color-text-muted)]" />
                       )}
                     </div>
-                    {(member.id === partner.id ? isOnline : true) && (
+                    {isMemberOnline && (
                       <div className="absolute bottom-1 right-1 w-4 h-4 bg-[var(--color-success)] border-2 border-[var(--color-base)] rounded-full"></div>
                     )}
                   </div>
-                  <h3 className="text-lg font-bold text-[var(--color-text-main)]">{member.name} {member.id === user.id && '(You)'}</h3>
-                  <p className="text-sm text-[var(--color-text-muted)] mb-4">{member.profile?.targetRole || 'Developer'}</p>
+                  <h3 className="text-lg font-bold text-[var(--color-text-main)]">{member?.name || 'Developer'} {member.id === user?.id && '(You)'}</h3>
+                  <p className="text-sm text-[var(--color-text-muted)] mb-4">{member?.profile?.targetRole || 'Developer'}</p>
                   
                   {member.userSkills && member.userSkills.length > 0 && (
                     <div className="flex flex-wrap justify-center gap-2 mt-auto">
@@ -337,11 +439,12 @@ export default function Workspace() {
                     </div>
                   )}
                   
-                  <Link to={`/profile/${member.id}`} className="mt-6 text-sm font-medium text-[var(--color-primary-500)] hover:underline">
+                  <Link to={`/profile/${member?.userId || member?.id || member?._id}`} className="mt-6 text-sm font-medium text-[var(--color-primary-500)] hover:underline">
                     View Profile
                   </Link>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -352,8 +455,8 @@ export default function Workspace() {
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-[var(--color-text-muted)]">
-                  <FolderSync className="w-12 h-12 mb-3 opacity-20" />
-                  <p>No messages yet. Say hello to {partner.name}!</p>
+                  <FolderOpen size={48} className="mb-3 opacity-20" />
+                  <p>No messages yet. Say hello to {partner?.name || 'your team'}!</p>
                 </div>
               ) : (
                 messages.map((msg, i) => {
@@ -374,7 +477,7 @@ export default function Workspace() {
                   );
                 })
               )}
-              {typingUsers.has(partner.id) && (
+              {partner?.id && typingUsers.has(partner.id) && (
                 <div className="flex justify-start">
                   <div className="bg-[var(--color-sidebar)] border border-[var(--color-border)] text-[var(--color-text-muted)] rounded-2xl rounded-bl-none px-4 py-2 flex gap-1 items-center">
                     <div className="w-1.5 h-1.5 bg-[var(--color-text-muted)] rounded-full animate-bounce"></div>
@@ -396,7 +499,7 @@ export default function Workspace() {
                     setNewMessage(e.target.value);
                     handleTyping();
                   }}
-                  placeholder={`Message ${partner.name}...`}
+                  placeholder={`Message ${partner?.name || 'team'}...`}
                   className="flex-1 bg-[var(--color-base)] border border-[var(--color-border)] text-[var(--color-text-main)] placeholder-[var(--color-text-light)] px-4 py-3 rounded-lg focus:outline-none focus:border-[var(--color-primary-500)]"
                 />
                 <button
@@ -404,7 +507,7 @@ export default function Workspace() {
                   disabled={!newMessage.trim()}
                   className="px-6 py-3 bg-[var(--color-primary-600)] text-white rounded-lg hover:bg-[var(--color-primary-500)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  <Send className="w-5 h-5" />
+                  <PaperPlaneTilt size={20} />
                 </button>
               </form>
             </div>

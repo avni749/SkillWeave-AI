@@ -7,6 +7,8 @@ const collaborationRoomSchema = new mongoose.Schema(
     name: { type: String, required: true },
     description: { type: String, default: null },
     creatorId: { type: String, required: true, ref: 'User' },
+    projectId: { type: String, default: null, ref: 'Post' },
+    type: { type: String, enum: ['workspace', 'project'], default: 'workspace' },
   },
   {
     timestamps: true,
@@ -18,6 +20,11 @@ const collaborationRoomSchema = new mongoose.Schema(
 collaborationRoomSchema.virtual('id').get(function () {
   return this._id;
 });
+
+collaborationRoomSchema.index(
+  { projectId: 1 },
+  { unique: true, partialFilterExpression: { projectId: { $type: 'string' } } }
+);
 
 const CollaborationRoom = mongoose.models.CollaborationRoom || mongoose.model('CollaborationRoom', collaborationRoomSchema);
 export default CollaborationRoom;

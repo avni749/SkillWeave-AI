@@ -7,6 +7,10 @@ const postSchema = new mongoose.Schema(
     content: { type: String, required: true },
     imageUrl: { type: String, default: null },
     authorId: { type: String, required: true, ref: 'User' },
+    postType: { type: String, enum: ['general', 'project'], default: 'general' },
+    projectTitle: { type: String, default: null },
+    projectStatus: { type: String, enum: ['open', 'completed'], default: 'open' },
+    completedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

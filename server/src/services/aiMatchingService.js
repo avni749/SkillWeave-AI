@@ -1,9 +1,40 @@
 import { GoogleGenAI } from '@google/genai';
 
+const buildRealOverlapFallback = (currentUser, recommendedUser) => {
+  const mySkills = new Set((currentUser.userSkills || []).map((us) => us.skill.name.toLowerCase()));
+  const theirSkills = (recommendedUser.userSkills || []).map((us) => us.skill.name);
+  const sharedSkills = theirSkills.filter((s) => mySkills.has(s.toLowerCase()));
+
+  const myLookingFor = new Set(
+    (currentUser.collaborationPreference?.lookingForSkills || []).map((s) => s.toLowerCase())
+  );
+  const complementary = theirSkills.filter((s) => myLookingFor.has(s.toLowerCase()));
+
+  const myTopics = new Set((currentUser.userTopics || []).map((ut) => ut.topic.name.toLowerCase()));
+  const sharedTopics = (recommendedUser.userTopics || [])
+    .map((ut) => ut.topic.name)
+    .filter((t) => myTopics.has(t.toLowerCase()));
+
+  const parts = [];
+  if (complementary.length > 0) {
+    parts.push(`Brings ${complementary.slice(0, 3).join(', ')} which matches what you are looking for.`);
+  }
+  if (sharedSkills.length > 0) {
+    parts.push(`Shares experience in ${sharedSkills.slice(0, 3).join(', ')}.`);
+  }
+  if (sharedTopics.length > 0) {
+    parts.push(`Interested in ${sharedTopics.slice(0, 2).join(', ')}.`);
+  }
+
+  return parts.length > 0
+    ? parts.join(' ')
+    : 'No shared skills or project interests found yet.';
+};
+
 export const generateMatchExplanation = async (currentUser, recommendedUser) => {
   try {
     if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'your_actual_gemini_api_key_here') {
-      return { text: "Match found based on shared technical skills and project interests.", success: false };
+      return { text: buildRealOverlapFallback(currentUser, recommendedUser), success: false };
     }
 
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -61,10 +92,9 @@ export const generateMatchExplanation = async (currentUser, recommendedUser) => 
     } else {
       console.error('AI Matching Error:', error.message || error);
     }
-    // Fallback if AI fails or times out
-    return { 
-      text: "These developers share complementary technical skills or project interests that align for potential collaboration.",
-      success: false 
+    return {
+      text: buildRealOverlapFallback(currentUser, recommendedUser),
+      success: false,
     };
   }
 };

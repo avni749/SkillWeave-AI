@@ -1,0 +1,133 @@
+/* SkillWeave AI Landing Page — Scoped Design System Tokens
+ * Palette:
+ *   Deep Aubergine : #241326
+ *   Plum Surface   : #35263A
+ *   Muted Magenta  : #B84A83
+ *   Soft Champagne : #DCC9AD
+ *   Warm Ivory     : #FAF6F1
+ *   Soft Lilac     : #EEE8F0
+ * Typography: Preserves existing project fonts (Space Grotesk, DM Sans, JetBrains Mono).
+ */
+
+.landing-root {
+  --sw-bg: #FAF6F1;
+  --sw-surface: #FFFFFF;
+  --sw-surface-secondary: #EEE8F0;
+  --sw-surface-elevated: #F5F0F6;
+  --sw-border: #E4DBE7;
+  --sw-border-strong: #D0C2D5;
+
+  --sw-text: #241326;
+  --sw-text-secondary: #48354C;
+  --sw-text-muted: #6A5870;
+
+  --sw-accent: #B84A83;
+  --sw-accent-hover: #A13D71;
+  --sw-accent-highlight: #B84A83;
+  --sw-accent-soft: rgba(184, 74, 131, 0.10);
+  --sw-accent-text: #FAF6F1;
+  --sw-btn-bg: #241326;
+  --sw-btn-hover: #35263A;
+  --sw-btn-text: #FAF6F1;
+
+  --sw-champagne: #DCC9AD;
+  --sw-champagne-bg: rgba(220, 201, 173, 0.24);
+  --sw-champagne-border: #CBB391;
+  --sw-champagne-text: #5E4627;
+
+  --sw-cta-banner-bg: #241326;
+  --sw-cta-banner-surface: #35263A;
+  --sw-cta-banner-border: #4A3851;
+  --sw-cta-banner-text: #FAF6F1;
+  --sw-cta-banner-muted: #D5C8DA;
+
+  background-color: var(--sw-bg);
+  color: var(--sw-text);
+  font-family: var(--font-sans);
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.landing-serif {
+  font-family: 'Playfair Display', Georgia, Cambria, serif;
+}
+
+html.dark .landing-root {
+  --sw-bg: #241326;
+  --sw-surface: #35263A;
+  --sw-surface-secondary: #2B1A2E;
+  --sw-surface-elevated: #3B2B41;
+  --sw-border: #3B2941;
+  --sw-border-strong: #4A3651;
+
+  --sw-text: #FAF6F1;
+  --sw-text-secondary: #E4DAE7;
+  --sw-text-muted: #B8A7BE;
+
+  --sw-accent: #B84A83;
+  --sw-accent-hover: #C95B94;
+  --sw-accent-highlight: #EE9DC4;
+  --sw-accent-soft: #3D213B;
+  --sw-accent-text: #FAF6F1;
+  --sw-btn-bg: #B84A83;
+  --sw-btn-hover: #C95B94;
+  --sw-btn-text: #FAF6F1;
+
+  --sw-champagne: #DCC9AD;
+  --sw-champagne-bg: #322435;
+  --sw-champagne-border: #5A494B;
+  --sw-champagne-text: #DCC9AD;
+
+  --sw-cta-banner-bg: #35263A;
+  --sw-cta-banner-surface: #2B1A2E;
+  --sw-cta-banner-border: #433049;
+  --sw-cta-banner-text: #FAF6F1;
+  --sw-cta-banner-muted: #D5C8DA;
+}
+
+.landing-nav {
+  background-color: #FAF6F1;
+}
+
+html.dark .landing-nav {
+  background-color: #241326;
+}
+
+.landing-card {
+  background-color: var(--sw-surface);
+  border: 1px solid var(--sw-border);
+  border-radius: 10px;
+}
+
+html.dark .landing-card {
+  background-color: #35263A;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.landing-card-secondary {
+  background-color: var(--sw-surface-secondary);
+  border: 1px solid var(--sw-border);
+  border-radius: 10px;
+}
+
+html.dark .landing-card-secondary {
+  background-color: #2B1A2E;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.landing-tag-solid {
+  background-color: var(--sw-surface-secondary);
+  color: var(--sw-text);
+  border: 1px solid var(--sw-border);
+  border-radius: 6px;
+}
+
+.landing-tag-gap {
+  background-color: transparent;
+  color: var(--sw-text-secondary);
+  border: 1px dashed var(--sw-accent);
+  border-radius: 6px;
+}

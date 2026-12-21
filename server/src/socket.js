@@ -7,21 +7,16 @@ import CollaborationRoomMember from './models/CollaborationRoomMember.js';
 import TeamMessage from './models/TeamMessage.js';
 import { createNotification } from './services/notificationService.js';
 import { formatDoc, loadUsersWithProfilesMap } from './utils/dbHelpers.js';
+import { corsOriginValidator } from './utils/corsConfig.js';
 
 let io;
 // Use a Map of userId -> Set of socketIds to handle multiple tabs
 const onlineUsers = new Map();
 
 export const initSocket = (httpServer) => {
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    process.env.CLIENT_URL,
-  ].filter(Boolean);
-
   io = new Server(httpServer, {
     cors: {
-      origin: allowedOrigins,
+      origin: corsOriginValidator,
       credentials: true,
     },
   });

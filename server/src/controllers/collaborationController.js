@@ -2,6 +2,7 @@ import CollaborationRoom from '../models/CollaborationRoom.js';
 import CollaborationRoomMember from '../models/CollaborationRoomMember.js';
 import TeamMessage from '../models/TeamMessage.js';
 import Task from '../models/Task.js';
+import Post from '../models/Post.js';
 import User from '../models/User.js';
 import { createNotification } from '../services/notificationService.js';
 import { formatDoc, loadUsersWithProfilesMap } from '../utils/dbHelpers.js';
@@ -90,13 +91,12 @@ export const getRooms = async (req, res, next) => {
       return res.json([]);
     }
 
-    const [roomDocs, allMemberDocs, taskCounts] = await Promise.all([
+    const [roomDocs, allMemberDocs, roomTasks] = await Promise.all([
       CollaborationRoom.find({ _id: { $in: roomIds } }).sort({ updatedAt: -1 }).lean(),
       CollaborationRoomMember.find({ roomId: { $in: roomIds } }).lean(),
-      Task.aggregate([
-        { $match: { roomId: { $in: roomIds } } },
-        { $group: { _id: '$roomId', count: { $sum: 1 } } },
-      ]),
+      Task.find({ $or: [{ roomId: { $in: roomIds } }, { workspaceId: { $in: roomIds } }] })
+        .select('roomId workspaceId status')
+        .lean(),
     ]);
 
     const hydratedMembers = await hydrateMembers(allMemberDocs);
@@ -106,12 +106,34 @@ export const getRooms = async (req, res, next) => {
       membersByRoom.get(m.roomId).push(m);
     }
 
-    const taskCountMap = new Map(taskCounts.map((t) => [String(t._id), t.count]));
+    const tasksByRoom = new Map();
+    for (const t of roomTasks) {
+      const targetId = String(t.roomId || t.workspaceId);
+      if (!tasksByRoom.has(targetId)) tasksByRoom.set(targetId, []);
+      tasksByRoom.get(targetId).push({ id: String(t._id), status: t.status });
+    }
+
+    const projectIds = [...new Set(roomDocs.map((r) => r.projectId).filter(Boolean))];
+    const postDocs =
+      projectIds.length > 0
+        ? await Post.find({ _id: { $in: projectIds } }).select('projectTitle content').lean()
+        : [];
+    const postMap = new Map(postDocs.map((p) => [String(p._id), p]));
 
     const rooms = roomDocs.map((doc) => {
       const room = formatDoc(doc);
+      const tasks = tasksByRoom.get(room.id) || [];
+      const linkedPost = room.projectId ? postMap.get(String(room.projectId)) : null;
+      if (linkedPost?.projectTitle) {
+        room.name = linkedPost.projectTitle;
+      } else if (!room.name || /^Project Room \([a-f0-9-]+\)$/i.test(room.name)) {
+        room.name = linkedPost?.content
+          ? linkedPost.content.trim().slice(0, 48)
+          : 'Project Workspace';
+      }
       room.members = membersByRoom.get(room.id) || [];
-      room._count = { tasks: taskCountMap.get(room.id) || 0 };
+      room.tasks = tasks;
+      room._count = { tasks: tasks.length };
       return room;
     });
 

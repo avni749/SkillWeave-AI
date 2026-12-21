@@ -252,7 +252,7 @@ export default function TasksTab({ workspaceId, partner }) {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-[var(--color-card)] w-full max-w-md rounded-2xl border border-[var(--color-border)] shadow-xl overflow-hidden animate-scale-up">
             <div className="flex items-center justify-between p-4 border-b border-[var(--color-border)]">
               <h3 className="font-bold text-[var(--color-text-main)] text-lg">{editTask ? 'Edit Task' : 'Create Task'}</h3>

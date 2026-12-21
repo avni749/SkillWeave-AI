@@ -270,7 +270,7 @@ export default function GitHubTab({ workspaceId, partner }) {
                 activity.pullRequests.map(pr => (
                   <div key={pr.number} className="flex flex-col border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start gap-2 mb-1">
-                      <span className={`mt-1.5 w-2 h-2 rounded-full ${pr.merged_at ? 'bg-purple-500' : pr.state === 'closed' ? 'bg-red-500' : 'bg-green-500'}`} />
+                      <span className={`mt-1.5 w-2 h-2 rounded-full ${pr.merged_at ? 'bg-[var(--color-accent-500)]' : pr.state === 'closed' ? 'bg-[var(--color-error)]' : 'bg-[var(--color-primary-500)]'}`} />
                       <a href={pr.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-1">
                         {pr.title}
                       </a>
@@ -300,7 +300,7 @@ export default function GitHubTab({ workspaceId, partner }) {
                 activity.issues.map(issue => (
                   <div key={issue.number} className="flex flex-col border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
                     <div className="flex items-start gap-2 mb-1">
-                      <span className={`mt-1.5 w-2 h-2 rounded-full ${issue.state === 'closed' ? 'bg-purple-500' : 'bg-green-500'}`} />
+                      <span className={`mt-1.5 w-2 h-2 rounded-full ${issue.state === 'closed' ? 'bg-[var(--color-accent-500)]' : 'bg-[var(--color-primary-500)]'}`} />
                       <a href={issue.html_url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-[var(--color-text-main)] hover:text-[var(--color-primary-500)] transition-colors line-clamp-1">
                         {issue.title}
                       </a>

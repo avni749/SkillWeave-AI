@@ -6,12 +6,12 @@ import { Plus, Edit2, Trash2, FolderTree, FileText, CircleDot, AlertCircle, GitB
 import toast from 'react-hot-toast';
 
 const NODE_TYPES = {
-  ROOT: { icon: FolderTree, color: 'text-indigo-400', bg: 'bg-indigo-400/10' },
-  TASK: { icon: CircleDot, color: 'text-blue-400', bg: 'bg-blue-400/10' },
+  ROOT: { icon: FolderTree, color: 'text-[var(--color-primary-400)]', bg: 'bg-[var(--color-primary-500)]/10' },
+  TASK: { icon: CircleDot, color: 'text-[var(--color-info)]', bg: 'bg-[var(--color-info-bg)]' },
   ISSUE: { icon: AlertCircle, color: 'text-red-400', bg: 'bg-red-400/10' },
   FEATURE: { icon: Star, color: 'text-yellow-400', bg: 'bg-yellow-400/10' },
   NOTE: { icon: FileText, color: 'text-green-400', bg: 'bg-green-400/10' },
-  GitBranch: { icon: GitBranch, color: 'text-gray-400', bg: 'bg-gray-400/10' }
+  GitBranch: { icon: GitBranch, color: 'text-[var(--color-text-muted)]', bg: 'bg-[var(--color-card-hover)]' }
 };
 
 import { Star } from 'lucide-react';
@@ -166,7 +166,7 @@ export default function MindMapTab({ workspaceId }) {
       </div>
 
       {isFormOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl w-full max-w-md p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold text-[var(--color-text-main)]">

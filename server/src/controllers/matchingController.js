@@ -8,6 +8,8 @@ import UserSkill from '../models/UserSkill.js';
 import Profile from '../models/Profile.js';
 import CollaborationPreference from '../models/CollaborationPreference.js';
 import CollaborationRequest from '../models/CollaborationRequest.js';
+import CollaborationRoom from '../models/CollaborationRoom.js';
+import CollaborationRoomMember from '../models/CollaborationRoomMember.js';
 import Task from '../models/Task.js';
 import { collaborationPreferenceSchema } from '../validators/matchingValidator.js';
 import { generateMatchExplanation } from '../services/aiMatchingService.js';
@@ -294,7 +296,10 @@ export const getRecommendations = async (req, res) => {
       name: matchedUser.name,
       profile: matchedUser.profile,
       skills: matchedUser.skills,
-      matchScore: matchedUser.score,
+      matchScore:
+        matchedUser.score > 0
+          ? Math.min(99, Math.round(matchedUser.score * 12 + 40))
+          : 0,
       matchData: matchedUser.matchData,
     }));
 
@@ -355,6 +360,36 @@ export const getMatchExplanation = async (req, res) => {
       profile: matchedProfile ? formatDoc(matchedProfile) : null,
     };
 
+    const mySkillNames = new Set(currentUserFull.userSkills.map((us) => us.skill.name.toLowerCase()));
+    const theirSkillNames = new Set(matchedUser.userSkills.map((us) => us.skill.name.toLowerCase()));
+    const myLookingForSet = new Set(
+      (currentUserFull.collaborationPreference?.lookingForSkills || []).map((s) => s.toLowerCase())
+    );
+    const theirLookingForSet = new Set(
+      (matchedUser.collaborationPreference?.lookingForSkills || []).map((s) => s.toLowerCase())
+    );
+    const myTopicSet = new Set(currentUserFull.userTopics.map((ut) => ut.topic.name.toLowerCase()));
+    const theirTopicSet = new Set(matchedUser.userTopics.map((ut) => ut.topic.name.toLowerCase()));
+    const myDomainSet = new Set(currentUserFull.userDomains.map((ud) => ud.domain.name.toLowerCase()));
+    const theirDomainSet = new Set(matchedUser.userDomains.map((ud) => ud.domain.name.toLowerCase()));
+    const myInterestSet = new Set(
+      (currentUserFull.collaborationPreference?.projectInterests || []).map((i) => i.toLowerCase())
+    );
+    const theirInterestSet = new Set(
+      (matchedUser.collaborationPreference?.projectInterests || []).map((i) => i.toLowerCase())
+    );
+
+    const hasRealOverlap =
+      [...mySkillNames].some((s) => theirSkillNames.has(s) || theirLookingForSet.has(s)) ||
+      [...theirSkillNames].some((s) => myLookingForSet.has(s)) ||
+      [...myTopicSet].some((t) => theirTopicSet.has(t)) ||
+      [...myDomainSet].some((d) => theirDomainSet.has(d)) ||
+      [...myInterestSet].some((i) => theirInterestSet.has(i));
+
+    if (!hasRealOverlap) {
+      return res.status(200).json({ success: true, explanation: null });
+    }
+
     const { text: explanation, success } = await generateMatchExplanation(currentUserFull, matchedUser);
 
     res.status(200).json({ success, explanation });
@@ -362,8 +397,7 @@ export const getMatchExplanation = async (req, res) => {
     console.error('Explanation Error:', err);
     res.status(500).json({
       success: false,
-      explanation:
-        'These developers share complementary technical skills or project interests that align for potential collaboration.',
+      explanation: null,
     });
   }
 };
@@ -390,7 +424,7 @@ export const sendRequest = async (req, res) => {
       type: 'COLLABORATION_REQUEST',
       title: 'New Collaboration Request',
       message: `${req.user.name || 'Someone'} sent you a collaboration request.`,
-      link: '/matching',
+      link: '/collaborations?tab=incoming',
     });
 
     res.status(201).json({ success: true, data: formatDoc(request) });
@@ -409,12 +443,18 @@ export const acceptRequest = async (req, res) => {
     const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (request.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'Request is no longer pending' });
+    }
 
-    const updated = await CollaborationRequest.findByIdAndUpdate(
-      requestId,
+    const updated = await CollaborationRequest.findOneAndUpdate(
+      { _id: requestId, receiverId: req.user.id, status: 'PENDING' },
       { $set: { status: 'ACCEPTED' } },
       { returnDocument: 'after' }
     ).lean();
+    if (!updated) {
+      return res.status(400).json({ success: false, message: 'Request is no longer pending' });
+    }
 
     await createNotification({
       userId: request.senderId,
@@ -437,12 +477,18 @@ export const rejectRequest = async (req, res) => {
     const request = await CollaborationRequest.findById(requestId).lean();
     if (!request) return res.status(404).json({ success: false, message: 'Request not found' });
     if (request.receiverId !== req.user.id) return res.status(403).json({ success: false, message: 'Not authorized' });
+    if (request.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'Request is no longer pending' });
+    }
 
-    const updated = await CollaborationRequest.findByIdAndUpdate(
-      requestId,
+    const updated = await CollaborationRequest.findOneAndUpdate(
+      { _id: requestId, receiverId: req.user.id, status: 'PENDING' },
       { $set: { status: 'REJECTED' } },
       { returnDocument: 'after' }
     ).lean();
+    if (!updated) {
+      return res.status(400).json({ success: false, message: 'Request is no longer pending' });
+    }
 
     res.status(200).json({ success: true, data: formatDoc(updated) });
   } catch {
@@ -531,7 +577,59 @@ export const getWorkspace = async (req, res) => {
     const { id } = req.params;
     const workspaceDoc = await CollaborationRequest.findById(id).lean();
 
-    if (!workspaceDoc) return res.status(404).json({ success: false, message: 'Workspace not found' });
+    if (!workspaceDoc) {
+      const roomDoc = await CollaborationRoom.findById(id).lean();
+      if (!roomDoc) {
+        return res.status(404).json({ success: false, message: 'Workspace not found' });
+      }
+
+      const members = await CollaborationRoomMember.find({ roomId: id }).lean();
+      const memberIds = [...new Set([roomDoc.creatorId, ...members.map((m) => m.userId)])];
+      if (!memberIds.includes(req.user.id)) {
+        return res.status(403).json({ success: false, message: 'Not authorized' });
+      }
+
+      const [usersMap, skillsMap, taskDocs, linkedPost] = await Promise.all([
+        loadUsersWithProfilesMap(memberIds, {
+          userFields: 'name',
+          profileFields: 'userId targetRole profilePicture',
+        }),
+        loadUserSkillsMap(memberIds),
+        Task.find({ $or: [{ workspaceId: id }, { roomId: id }] }).select('status').lean(),
+        roomDoc.projectId
+          ? Post.findById(roomDoc.projectId).select('projectTitle content').lean()
+          : Promise.resolve(null),
+      ]);
+
+      const attachSkills = (u) =>
+        u ? { ...u, userSkills: skillsMap.get(u.id) || [] } : null;
+
+      const ownerId = roomDoc.creatorId;
+      const otherMemberId = memberIds.find((mId) => mId !== ownerId) || ownerId;
+      const formattedRoom = formatDoc(roomDoc);
+      if (linkedPost?.projectTitle) {
+        formattedRoom.name = linkedPost.projectTitle;
+      } else if (!formattedRoom.name || /^Project Room \([a-f0-9-]+\)$/i.test(formattedRoom.name)) {
+        formattedRoom.name = linkedPost?.content
+          ? linkedPost.content.trim().slice(0, 48)
+          : 'Project Workspace';
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          ...formattedRoom,
+          isProjectRoom: true,
+          senderId: ownerId,
+          receiverId: otherMemberId,
+          sender: attachSkills(usersMap.get(ownerId)),
+          receiver: attachSkills(usersMap.get(otherMemberId)),
+          members: memberIds.map((mId) => attachSkills(usersMap.get(mId))).filter(Boolean),
+          tasks: taskDocs.map((t) => ({ id: String(t._id), status: t.status })),
+        },
+      });
+    }
+
     if (workspaceDoc.status !== 'ACCEPTED') return res.status(403).json({ success: false, message: 'Collaboration not accepted' });
     if (workspaceDoc.senderId !== req.user.id && workspaceDoc.receiverId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized' });

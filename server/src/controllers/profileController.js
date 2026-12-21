@@ -143,21 +143,47 @@ export const updateProfile = async (req, res) => {
 export const getProfileById = async (req, res) => {
   try {
     const { userId } = req.params;
-    const [profileDoc, userDoc, userSkillsMap] = await Promise.all([
+    let [profileDoc, userDoc, userSkillsMap] = await Promise.all([
       Profile.findOne({ userId }).lean(),
       User.findById(userId).select('name').lean(),
       loadUserSkillsMap([userId]),
     ]);
 
-    if (!profileDoc) {
+    if (!profileDoc && !userDoc) {
+      const byProfileId = await Profile.findById(userId).lean();
+      if (byProfileId) {
+        profileDoc = byProfileId;
+        [userDoc, userSkillsMap] = await Promise.all([
+          User.findById(byProfileId.userId).select('name').lean(),
+          loadUserSkillsMap([byProfileId.userId]),
+        ]);
+      }
+    }
+
+    if (!profileDoc && !userDoc) {
       return res.status(404).json({ success: false, message: 'Profile not found' });
     }
 
-    const profile = formatDoc(profileDoc);
+    const resolvedUserId = profileDoc?.userId || userDoc?._id;
+    const profile = profileDoc
+      ? formatDoc(profileDoc)
+      : {
+          id: resolvedUserId,
+          userId: resolvedUserId,
+          role: 'Developer',
+          bio: null,
+          experienceLevel: null,
+          location: null,
+          githubUsername: null,
+          linkedinUrl: null,
+          portfolioUrl: null,
+          profilePicture: null,
+        };
+
     profile.user = userDoc
       ? {
           ...formatDoc(userDoc),
-          userSkills: userSkillsMap.get(userId) || [],
+          userSkills: userSkillsMap.get(resolvedUserId) || [],
         }
       : null;
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Code2, Loader2, ArrowRight } from 'lucide-react';
+import { Loader2, ArrowRight } from 'lucide-react';
+import Logo from '../components/Logo';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -32,9 +33,7 @@ const Login = () => {
     <div className="min-h-[calc(100vh-4rem)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[var(--color-base)]">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="w-11 h-11 rounded-xl bg-[var(--color-primary-500)]/10 border border-[var(--color-primary-500)]/25 flex items-center justify-center">
-            <Code2 className="h-6 w-6 text-[var(--color-primary-500)]" />
-          </div>
+          <Logo showText={false} size="lg" />
         </div>
         <h1 className="mt-5 text-center text-3xl font-bold text-[var(--color-text-main)] tracking-tight">
           Welcome back
@@ -99,7 +98,7 @@ const Login = () => {
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-medium text-[var(--color-primary-500)] hover:text-[var(--color-primary-400)] transition-colors"
+                  className="text-xs font-medium text-[var(--color-accent-400)] hover:text-[var(--color-accent-500)] transition-colors"
                 >
                   Forgot password?
                 </Link>

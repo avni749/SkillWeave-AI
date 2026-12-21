@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../services/api';
 import CreatePost from '../components/feed/CreatePost';
 import PostItem from '../components/feed/PostItem';
+import PageHeader from '../components/PageHeader';
 import { Link } from 'react-router-dom';
 
 const Feed = () => {
@@ -44,26 +45,19 @@ const Feed = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto pb-12">
-      <div className="mb-6 flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4">
-        <div>
-          <p className="font-mono text-xs font-medium text-[var(--color-primary-500)] uppercase tracking-wider mb-1.5">
-            Community Stream
-          </p>
-          <h1 className="text-3xl font-bold text-[var(--color-text-main)] tracking-tight">
-            Developer Feed
-          </h1>
-          <p className="mt-1.5 text-sm sm:text-base text-[var(--color-text-muted)]">
-            Updates, build logs, and technical notes from your network.
-          </p>
-        </div>
-        <Link
-          to="/developers"
-          className="inline-flex items-center justify-center bg-[var(--color-card)] border border-[var(--color-border)] text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)] px-4 py-2 rounded-lg font-medium transition-colors text-sm self-start sm:self-auto"
-        >
-          Find Developers
-        </Link>
-      </div>
+    <div className="pb-12">
+      <PageHeader
+        title="Developer Feed"
+        description="Updates, build logs, and technical notes from your network."
+        actions={
+          <Link
+            to="/developers"
+            className="inline-flex items-center justify-center bg-transparent border border-[var(--color-border-strong)] text-[var(--color-text-main)] hover:bg-[var(--color-card-hover)] px-4 py-2 rounded-lg font-medium transition-colors text-sm"
+          >
+            Find Developers
+          </Link>
+        }
+      />
 
       <CreatePost onPostCreated={handlePostCreated} />
 

@@ -14,11 +14,13 @@ import aiRoutes from './routes/aiRoutes.js';
 import matchingRoutes from './routes/matchingRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import collaborationRoutes from './routes/collaborationRoutes.js';
+import projectCollabRoutes from './routes/projectCollabRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { notFoundHandler } from './middlewares/notFoundHandler.js';
 import { setupSwagger } from './config/swagger.js';
+import { corsOriginValidator } from './utils/corsConfig.js';
 import rateLimit from 'express-rate-limit';
 
 const app = express();
@@ -31,42 +33,8 @@ const apiLimiter = rateLimit({
 });
 
 // Middleware
-const normalizeOrigin = (origin) => {
-  if (typeof origin !== 'string') return '';
-  return origin.trim().replace(/\/+$/, '');
-};
-
-const getAllowedOrigins = () => {
-  const envOrigins = (process.env.CLIENT_URL || '')
-    .split(',')
-    .map(normalizeOrigin)
-    .filter(Boolean);
-
-  return new Set(
-    [
-      'http://localhost:5173',
-      'http://localhost:5174',
-      'https://skillweave-ai-five.vercel.app',
-      ...envOrigins,
-    ].map(normalizeOrigin)
-  );
-};
-
 const corsOptions = {
-  origin: (origin, callback) => {
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    const normalizedOrigin = normalizeOrigin(origin);
-    if (getAllowedOrigins().has(normalizedOrigin)) {
-      return callback(null, true);
-    }
-
-    const corsError = new Error('Not allowed by CORS');
-    corsError.statusCode = 403;
-    return callback(corsError);
-  },
+  origin: corsOriginValidator,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -97,6 +65,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/matching', matchingRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/collaborations', collaborationRoutes);
+app.use('/api/project-collab', projectCollabRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 

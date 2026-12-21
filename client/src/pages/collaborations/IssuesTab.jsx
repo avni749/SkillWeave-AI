@@ -165,8 +165,8 @@ export default function IssuesTab({ workspaceId, partner }) {
     switch(priority) {
       case 'HIGH': return 'text-red-500 bg-red-500/10';
       case 'MEDIUM': return 'text-yellow-500 bg-yellow-500/10';
-      case 'LOW': return 'text-blue-500 bg-blue-500/10';
-      default: return 'text-gray-500 bg-gray-500/10';
+      case 'LOW': return 'text-[var(--color-info)] bg-[var(--color-info-bg)]';
+      default: return 'text-[var(--color-text-muted)] bg-[var(--color-card-hover)]';
     }
   };
 
@@ -287,7 +287,7 @@ export default function IssuesTab({ workspaceId, partner }) {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-[var(--color-card)] w-full max-w-md rounded-2xl border border-[var(--color-border)] shadow-xl overflow-hidden animate-scale-up">
             <div className="flex items-center justify-between p-4 border-b border-[var(--color-border)]">
               <h3 className="font-bold text-[var(--color-text-main)] text-lg">{editIssue ? 'Edit Issue' : 'Create Issue'}</h3>
