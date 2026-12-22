@@ -2,28 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
-import { Loader2, ArrowRight, Sparkles, Link2, Briefcase } from 'lucide-react';
-
-const FEATURES = [
-  {
-    title: 'Understand your skill gaps',
-    description: 'AI analysis of your skills and projects.',
-    icon: Sparkles,
-    tone: 'teal',
-  },
-  {
-    title: 'Match with the right people',
-    description: 'See why a developer fits your project.',
-    icon: Link2,
-    tone: 'rose',
-  },
-  {
-    title: 'Build together',
-    description: 'Send requests and work in project workspaces.',
-    icon: Briefcase,
-    tone: 'teal',
-  },
-];
+import { Loader2, ArrowRight } from 'lucide-react';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -55,48 +34,94 @@ const Register = () => {
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[var(--color-base)] flex items-center py-10 sm:py-14 px-5 sm:px-8">
       <div className="max-w-[1080px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-        {/* Left Feature Panel */}
+        {/* Left Product Preview Panel */}
         <div className="lg:col-span-6 order-2 lg:order-1">
-          <div
-            className="rounded-2xl border border-[var(--color-border)] p-8 sm:p-11 bg-[radial-gradient(circle_at_20%_15%,rgba(184,74,131,0.08),transparent_50%),radial-gradient(circle_at_85%_85%,rgba(36,185,154,0.08),transparent_50%),#FFFFFF] dark:bg-[radial-gradient(circle_at_85%_85%,rgba(36,185,154,0.10),transparent_55%),linear-gradient(155deg,#28172D_0%,#241B27_55%,#1C2426_100%)]"
-          >
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0D9488] dark:text-[#24B99A] mb-4">
-              Developer Collaboration
-            </p>
-
+          <div className="rounded-2xl border border-[var(--color-border)] p-7 sm:p-10 bg-[var(--color-card)] dark:bg-[#211824]">
             <h2
               style={{ fontFamily: "'Playfair Display', Georgia, Cambria, serif" }}
-              className="text-3xl sm:text-[36px] font-medium leading-[1.18] tracking-[-0.02em] text-[var(--color-text-main)] mb-8"
+              className="text-3xl sm:text-[34px] font-medium leading-[1.18] tracking-[-0.02em] text-[var(--color-text-main)] mb-3"
             >
               Find developers whose skills complement yours.
             </h2>
+            <p className="text-sm text-[var(--color-text-muted)] leading-relaxed mb-7">
+              SkillWeave AI connects your skills and repositories with builders who fill the gaps in your next project.
+            </p>
 
-            <div className="space-y-6">
-              {FEATURES.map((item) => {
-                const Icon = item.icon;
-                const isRose = item.tone === 'rose';
-                return (
-                  <div key={item.title} className="flex items-start gap-4">
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        isRose
-                          ? 'bg-[#B84A83]/12 text-[#B84A83] dark:bg-[#EE9DC4]/12 dark:text-[#EE9DC4]'
-                          : 'bg-[#0D9488]/10 text-[#0D9488] dark:bg-[#24B99A]/12 dark:text-[#24B99A]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" strokeWidth={1.8} />
+            {/* Realistic Product Interface Preview */}
+            <div className="space-y-4">
+              {/* Complementary Match Preview */}
+              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-base)] dark:bg-[#2C2030] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--color-text-main)]">
+                    Complementary Match
+                  </span>
+                  <span className="font-mono text-xs font-semibold text-[#0D9488] dark:text-[#24B99A]">
+                    86% match
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] dark:bg-[#211824] p-3">
+                    <div className="flex items-center gap-2.5 mb-2">
+                      <div className="w-7 h-7 rounded-full bg-[#0D9488]/15 dark:bg-[#24B99A]/15 text-[#0D9488] dark:text-[#24B99A] flex items-center justify-center text-xs font-bold shrink-0">
+                        A
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--color-text-main)] truncate">Ananya R.</p>
+                        <p className="text-[11px] text-[var(--color-text-muted)] truncate">Frontend Engineer</p>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-semibold text-[var(--color-text-main)]">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
-                        {item.description}
-                      </p>
+                    <div className="flex flex-wrap gap-1">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--color-base)] dark:bg-[#160F19] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
+                        React
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--color-base)] dark:bg-[#160F19] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
+                        TypeScript
+                      </span>
                     </div>
                   </div>
-                );
-              })}
+
+                  <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] dark:bg-[#211824] p-3">
+                    <div className="flex items-center gap-2.5 mb-2">
+                      <div className="w-7 h-7 rounded-full bg-[#B84A83]/15 dark:bg-[#EE9DC4]/15 text-[#B84A83] dark:text-[#EE9DC4] flex items-center justify-center text-xs font-bold shrink-0">
+                        R
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--color-text-main)] truncate">Rohan K.</p>
+                        <p className="text-[11px] text-[var(--color-text-muted)] truncate">Backend & APIs</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--color-base)] dark:bg-[#160F19] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
+                        Node.js
+                      </span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--color-base)] dark:bg-[#160F19] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
+                        MongoDB
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Active Project Workspace Preview */}
+              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-base)] dark:bg-[#2C2030] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[var(--color-text-main)] truncate">
+                    Realtime Code Review Hub
+                  </p>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[#0D9488]/12 text-[#0D9488] dark:bg-[#24B99A]/15 dark:text-[#24B99A] shrink-0">
+                    Active Workspace
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded text-[11px] font-medium border border-dashed border-[#B84A83] text-[#B84A83] dark:border-[#EE9DC4] dark:text-[#EE9DC4]">
+                    Looking for: DevOps & CI
+                  </span>
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    3 collaborators · Tasks & Chat
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

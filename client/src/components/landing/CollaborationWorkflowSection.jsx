@@ -35,7 +35,7 @@ const CollaborationWorkflowSection = () => {
   return (
     <section
       id="how-it-works"
-      className="scroll-mt-20 py-14 sm:py-18 border-t border-[var(--sw-border)]"
+      className="scroll-mt-20 py-14 sm:py-18"
     >
       <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-end mb-10">
@@ -53,7 +53,7 @@ const CollaborationWorkflowSection = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-8">
           {WORKFLOW_STEPS.map((step) => (
-            <div key={step.num} className="pt-5 border-t border-[var(--sw-border-strong)]">
+            <div key={step.num} className="pt-2">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <span className="font-mono text-xs font-medium text-[var(--sw-accent)]">
                   {step.num}

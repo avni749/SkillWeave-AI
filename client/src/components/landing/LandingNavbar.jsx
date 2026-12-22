@@ -16,7 +16,7 @@ const LandingNavbar = ({ darkMode, onToggleTheme }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="landing-nav sticky top-0 z-50 border-b border-[var(--sw-border)]">
+    <header className="landing-nav sticky top-0 z-50">
       <div className="max-w-[1160px] mx-auto px-5 sm:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           <a href="#top" className="inline-flex items-center focus:outline-none">
@@ -86,7 +86,7 @@ const LandingNavbar = ({ darkMode, onToggleTheme }) => {
 
         {/* Mobile menu */}
         {mobileOpen && (
-          <div className="md:hidden border-t border-[var(--sw-border)] py-4 space-y-3">
+          <div className="md:hidden py-4 space-y-3">
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {NAV_ITEMS.map((item) => (
                 <a
@@ -100,7 +100,7 @@ const LandingNavbar = ({ darkMode, onToggleTheme }) => {
               ))}
             </nav>
 
-            <div className="pt-2 border-t border-[var(--sw-border)] flex flex-col gap-2">
+            <div className="pt-2 flex flex-col gap-2">
               {!loading && user ? (
                 <Link
                   to="/dashboard"

@@ -6,9 +6,9 @@ const LandingFooter = () => {
   const { user, loading } = useAuth();
 
   return (
-    <footer className="border-t border-[var(--sw-border)] mt-6 py-10">
+    <footer className="mt-6 py-10">
       <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[var(--sw-border)]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8">
           <div className="md:col-span-5 space-y-3">
             <Logo size="sm" />
             <p className="text-sm leading-relaxed text-[var(--sw-text-muted)] max-w-[360px]">

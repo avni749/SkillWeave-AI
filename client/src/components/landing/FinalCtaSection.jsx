@@ -5,7 +5,7 @@ const FinalCtaSection = () => {
   const { user, loading } = useAuth();
 
   return (
-    <section className="py-16 sm:py-22 border-t border-[var(--sw-border)]">
+    <section className="py-16 sm:py-22">
       <div className="max-w-[780px] mx-auto px-5 sm:px-8 text-center">
         <h2 className="landing-serif text-3xl sm:text-5xl font-medium tracking-[-0.02em] leading-[1.12] text-[var(--sw-text)] mb-5">
           Build with people whose skills complete yours.

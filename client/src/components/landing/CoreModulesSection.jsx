@@ -22,7 +22,7 @@ const CommunityPreview = () => (
         database models.
       </p>
 
-      <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--sw-border)]">
+      <div className="flex items-center justify-between gap-2 pt-3">
         <div className="flex flex-wrap gap-1.5">
           <span className="landing-tag-solid px-2 py-0.5 text-[11px]">React</span>
           <span className="landing-tag-gap px-2 py-0.5 text-[11px]">Node.js</span>
@@ -112,7 +112,7 @@ const MatchingPreview = () => (
         </span>
       </div>
 
-      <div className="divide-y divide-[var(--sw-border)] border-t border-[var(--sw-border)] text-xs">
+      <div className="space-y-1 text-xs">
         <div className="py-2 flex items-center justify-between gap-2">
           <span className="font-medium text-[var(--sw-text)]">Node.js</span>
           <span className="text-[var(--sw-accent)] font-medium">You need · Arjun brings</span>
@@ -171,7 +171,7 @@ const MODULES = [
 
 const CoreModulesSection = () => {
   return (
-    <div className="divide-y divide-[var(--sw-border)] border-t border-[var(--sw-border)]">
+    <div className="space-y-1">
       {MODULES.map((mod, index) => {
         const previewFirst = index % 2 === 1;
         return (

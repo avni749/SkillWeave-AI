@@ -21,7 +21,7 @@ const UpcomingCapabilitiesSection = () => {
   return (
     <section
       id="collaboration"
-      className="scroll-mt-20 py-14 sm:py-18 border-t border-[var(--sw-border)]"
+      className="scroll-mt-20 py-14 sm:py-18"
     >
       <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
@@ -41,7 +41,7 @@ const UpcomingCapabilitiesSection = () => {
             </p>
           </div>
 
-          <div className="lg:col-span-7 divide-y divide-[var(--sw-border)] border-t border-b border-[var(--sw-border)]">
+          <div className="lg:col-span-7 space-y-5">
             {UPCOMING_CAPABILITIES.map((item) => (
               <div
                 key={item.title}

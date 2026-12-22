@@ -1,6 +1,6 @@
 const ProblemSolutionSection = () => {
   return (
-    <section id="problem" className="py-14 sm:py-18 border-t border-[var(--sw-border)]">
+    <section id="problem" className="py-14 sm:py-18">
       <div className="max-w-[1120px] mx-auto px-5 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
           <div className="lg:col-span-5">
